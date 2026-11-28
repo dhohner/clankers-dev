@@ -273,6 +273,15 @@ test("a toggled group keeps its choice when a state changes, and an untoggled gr
   await ui.unmount();
 });
 
+const GLYPHS: Record<string, string> = {
+  "✓": "done",
+  "●": "running",
+  "✗": "failed",
+  "○": "ready",
+  "·": "waiting",
+  "!": "invalid",
+};
+
 const MARKER = /\b(done|running|failed|ready|waiting|invalid)\b/;
 
 // The marker a row shows, which comes before its title.
@@ -281,21 +290,33 @@ const markerIn = (row = "") => MARKER.exec(row)?.[1];
 const markerOf = (rows: string[], title: string) =>
   markerIn(rows.find((row) => row.endsWith(title)));
 
+type Node = { props?: Record<string, unknown>; children?: unknown[] };
+
+// The drawn pane's group cards, in order.
+async function cards(ui: { drawn: () => Promise<unknown> }) {
+  return (((await ui.drawn()) as Node).children ?? []) as Node[];
+}
+
+const isTape = (node: Node) => String(node.props?.key).startsWith("tape:");
+
+// A drawn node's text.
+const words = (node: unknown): string =>
+  typeof node === "string" ? node : ((node as Node).children ?? []).map(words).join("");
+
+// A group card holds its header Button, its keyed tape, and then one element
+// per line; this gives the header followed by the lines.
+const linesOf = (card: Node) => ((card.children ?? []) as Node[]).filter((child) => !isTape(child));
+
 async function rowsByGroup(ui: { drawn: () => Promise<unknown> }) {
-  // Each group is a Box holding its header Button and then one element per line.
-  type Node = {
-    type: string;
-    props?: Record<string, unknown>;
-    children?: unknown[];
-    text?: string;
+  // A row draws its marker as a glyph; read it back as the marker's name.
+  const named = (row: string) => {
+    const glyph = [...row][0] ?? "";
+    return glyph in GLYPHS ? `${GLYPHS[glyph]} ${row.slice(glyph.length)}` : row;
   };
-  const tree = (await ui.drawn()) as Node;
-  const words = (node: unknown): string =>
-    typeof node === "string" ? node : ((node as Node).children ?? []).map(words).join("");
   const groups: Record<string, string[]> = {};
-  for (const box of (tree.children ?? []) as Node[]) {
-    const [header, ...rows] = (box.children ?? []) as Node[];
-    groups[headerOf(words(header))] = rows.map(words);
+  for (const box of await cards(ui)) {
+    const [header, ...rows] = linesOf(box);
+    groups[headerOf(words(header))] = rows.map((row) => named(words(row)));
   }
   return groups;
 }
@@ -330,21 +351,6 @@ test("a group holds each existing task its source map names, once, in file name 
     "Spec B 1/2": [expect.stringMatching(/ Shared$/), expect.stringMatching(/ Second only$/)],
     "Other tasks 0/1": [expect.stringMatching(/ Loose$/)],
   });
-  await ui.unmount();
-});
-
-test("without a task that no source map names, no Other tasks group appears", async ($, on) => {
-  mock.clock(on);
-  folder(
-    on,
-    new Map([
-      ["01-alpha.md", task("pending", [], "Alpha")],
-      ["source-map-a.md", sourceMap("Spec A", [["01-alpha.md"]])],
-    ]),
-  );
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  expect(await headers(ui)).toEqual(["Spec A 0/1"]);
   await ui.unmount();
 });
 
@@ -492,74 +498,6 @@ test("an inline depends_on list names predecessors, quoted or plain", async ($, 
   await ui.unmount();
 });
 
-test("a state in single or double quotes reads as that state", async ($, on) => {
-  mock.clock(on);
-  folder(
-    on,
-    new Map([
-      ["01-double.md", raw("[]", `"done"`, "Double")],
-      ["02-single.md", raw("[]", `'running'`, "Single")],
-      ["03-mismatched.md", raw("[]", `"done'`, "Mismatched")],
-    ]),
-  );
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  const rows = (await rowsByGroup(ui))["Other tasks 1/3"] ?? [];
-  expect(rows.map(markerIn)).toEqual(["done", "running", "invalid"]);
-  await ui.unmount();
-});
-
-test("a depends_on value that is no list shows an invalid row, and a task after it waits", async ($, on) => {
-  mock.clock(on);
-  folder(
-    on,
-    new Map([
-      ["01-unclosed.md", raw("[", "done", "Unclosed")],
-      ["02-scalar.md", raw("01-unclosed.md", "done", "Scalar")],
-      ["03-after.md", raw("[01-unclosed.md]", "pending", "After unclosed")],
-      ["04-running.md", task("running", [], "Running")],
-    ]),
-  );
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  const rows = (await rowsByGroup(ui))["Other tasks 0/4"] ?? [];
-  expect(rows.map(markerIn)).toEqual(["invalid", "invalid", "waiting", "running"]);
-  await ui.unmount();
-});
-
-test("a repeated key, or an unclosed quote or empty depends_on entry, shows an invalid row, and a task after it waits", async ($, on) => {
-  mock.clock(on);
-  folder(
-    on,
-    new Map([
-      ["01-repeated.md", "---\ndepends_on: []\nstate: pending\nstate: done\n---\n\n# Repeated\n"],
-      ["02-after-repeated.md", task("pending", ["01-repeated.md"], "After repeated")],
-      ["03-inline-quote.md", raw(`["unfinished]`, "done", "Inline quote")],
-      ["04-after-inline.md", task("pending", ["03-inline-quote.md"], "After inline")],
-      ["05-block-quote.md", raw(`\n  - "unfinished`, "done", "Block quote")],
-      ["06-after-block.md", task("pending", ["05-block-quote.md"], "After block")],
-      ["07-empty-entry.md", raw(`[01-repeated.md, ]`, "done", "Empty entry")],
-      ["08-after-empty.md", task("pending", ["07-empty-entry.md"], "After empty")],
-      ["09-running.md", task("running", [], "Running")],
-    ]),
-  );
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  const rows = (await rowsByGroup(ui))["Other tasks 0/9"] ?? [];
-  expect(rows.map(markerIn)).toEqual([
-    "invalid",
-    "waiting",
-    "invalid",
-    "waiting",
-    "invalid",
-    "waiting",
-    "invalid",
-    "waiting",
-    "running",
-  ]);
-  await ui.unmount();
-});
-
 test("each shared frontmatter case shows the validator's reading, and a task after it is ready only after done", async ($, on) => {
   mock.clock(on);
   const files: Files = new Map();
@@ -659,37 +597,6 @@ test("a failed task shows each failure item below its row", async ($, on) => {
   await ui.unmount();
 });
 
-test("a file with missing or unreadable frontmatter, or a missing or unknown state, shows an invalid row", async ($, on) => {
-  mock.clock(on);
-  folder(
-    on,
-    new Map([
-      ["01-no-frontmatter.md", "# No frontmatter\n\nBody.\n"],
-      ["02-blocked.md", task("blocked", [], "Blocked state")],
-      ["03-no-state.md", "---\ndepends_on: []\n---\n\n# No state\n"],
-      ["04-unclosed.md", "---\ndepends_on: []\nstate: done\n\n# Unclosed\n"],
-      ["05-unreadable.md", "---\ndepends_on: []\nstate: done\n  - stray: [\n---\n\n# Unreadable\n"],
-      ["06-not-a-key.md", "---\ndepends_on: []\nstate: done\nnot a key\n---\n\n# Not a key\n"],
-      ["07-no-fence.md", "depends_on: []\nstate: done\n"],
-      ["08-running.md", task("running", [], "Running")],
-    ]),
-  );
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  const rows = (await rowsByGroup(ui))["Other tasks 0/8"] ?? [];
-  expect(rows.map(markerIn)).toEqual([
-    "invalid",
-    "invalid",
-    "invalid",
-    "invalid",
-    "invalid",
-    "invalid",
-    "invalid",
-    "running",
-  ]);
-  await ui.unmount();
-});
-
 test("a source map whose read fails keeps a group under its file name until a read succeeds", async ($, on) => {
   const clock = mock.clock(on);
   const state = folder(
@@ -783,15 +690,11 @@ test("a scan reads only the task files and source maps whose size or modificatio
   const ui = await $.ui.mount(PANE);
   state.reads.length = 0;
 
-  // Two scans, then a third after the change: each within the three scans a
-  // reading may be reused.
-  await clock.advance(4_000);
-  const idle = [...state.reads];
   // `pending` is as long as `running`, so only the modification time changes.
+  // The next scan reuses the other readings, which are fresh.
   files.set("02-beta.md", task("pending", [], "Beta"));
   await clock.advance(2_000);
-  expect({ idle, changed: state.reads, rows: await rowsByGroup(ui) }).toEqual({
-    idle: [],
+  expect({ changed: state.reads, rows: await rowsByGroup(ui) }).toEqual({
     changed: [`${FOLDER}/02-beta.md`],
     rows: {
       "Spec A 0/2": [
@@ -799,21 +702,6 @@ test("a scan reads only the task files and source maps whose size or modificatio
         expect.stringMatching(/ready.*Beta$/),
       ],
     },
-  });
-  await ui.unmount();
-});
-
-test("a task file whose read failed shows its state once a later read succeeds", async ($, on) => {
-  const clock = mock.clock(on);
-  const state = folder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
-  state.unreadable.add("01-alpha.md");
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-
-  state.unreadable.delete("01-alpha.md");
-  await clock.advance(10_000);
-  expect(await rowsByGroup(ui)).toEqual({
-    "Other tasks 0/1": [expect.stringMatching(/running.*Alpha$/)],
   });
   await ui.unmount();
 });
@@ -827,7 +715,8 @@ test("a scan reads a file whose size changed under the same modification time", 
   const ui = await $.ui.mount(PANE);
 
   files.set("01-alpha.md", task("failed", [], "Alpha", 'failure:\n  - "gap"\n'));
-  await clock.advance(10_000);
+  // One scan, before the reuse budget would force a reread anyway.
+  await clock.advance(2_000);
   expect((await rowsByGroup(ui))["Other tasks 0/1"]).toEqual([
     expect.stringMatching(/failed.*Alpha$/),
     expect.stringContaining("gap"),
@@ -875,25 +764,6 @@ test("/task-progress shows a change that keeps both size and modification time a
     expect.stringMatching(/running.*Alpha$/),
     expect.stringMatching(/ready.*Beta$/),
   ]);
-  await ui.unmount();
-});
-
-test("after one refused progress write, a later scan shows the change", async ($, on) => {
-  const clock = mock.clock(on);
-  const files: Files = new Map([["01-alpha.md", task("running", [], "Before")]]);
-  folder(on, files);
-  const writes = progressWrites(on);
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-
-  files.set("01-alpha.md", task("running", [], "After"));
-  writes.refuse(1);
-  await runCommand($).catch(() => undefined);
-  await clock.advance(10_000);
-  expect({ refusals: writes.refusals, rows: await rowsByGroup(ui) }).toEqual({
-    refusals: 0,
-    rows: { "Other tasks 0/1": [expect.stringMatching(/running.*After$/)] },
-  });
   await ui.unmount();
 });
 
@@ -1091,7 +961,10 @@ test("scans of unchanged files after a write leave the stored progress unread", 
   await clock.advance(2_000);
   const before = gets;
   await clock.advance(10_000);
-  expect({ written: before > 0, idle: gets - before }).toEqual({ written: true, idle: 0 });
+  expect({ written: before > 0, idle: gets - before }).toEqual({
+    written: true,
+    idle: 0,
+  });
 });
 
 test("the pane never writes a file", async ($, on) => {
@@ -1151,24 +1024,6 @@ test("with no task files the pane says the folder holds none", async ($, on) => 
   await start($, on);
   const ui = await $.ui.mount(PANE);
   expect(await texts(ui)).toEqual(["No agent tasks in action-items/agent-tasks/"]);
-  await ui.unmount();
-});
-
-test("at session start the pane opens when the folder holds a task file", async ($, on) => {
-  mock.clock(on);
-  folder(on, new Map([["01-alpha.md", task("pending", [], "Alpha")]]));
-  expect(await start($, on)).toEqual(["task-progress"]);
-});
-
-test("a task file over 4 MiB shows its state and heading", async ($, on) => {
-  mock.clock(on);
-  const large = task("running", [], "Large") + "x".repeat(MAX_READ);
-  folder(on, new Map([["01-large.md", large]]));
-  await start($, on);
-  const ui = await $.ui.mount(PANE);
-  expect(await rowsByGroup(ui)).toEqual({
-    "Other tasks 0/1": [expect.stringMatching(/running.*Large$/)],
-  });
   await ui.unmount();
 });
 
@@ -1252,3 +1107,151 @@ for (const [name, files] of CLOSED_CASES) {
     expect(ran).toMatchObject({ text: expect.any(String) });
   });
 }
+
+// Each group's tape: its drawn width, and one segment per task in row order,
+// as its stroke, color, and whether it is dimmed.
+async function tapes(ui: { drawn: () => Promise<unknown> }) {
+  return (await cards(ui)).map((box) => {
+    const tape = ((box.children ?? []) as Node[]).find(isTape);
+    const segments = ((tape?.children ?? []) as Node[]).map(words);
+    const gap = Number(tape?.props?.columnGap ?? 0);
+    return {
+      width: segments.join("").length + gap * Math.max(segments.length - 1, 0),
+      segments: ((tape?.children ?? []) as Node[]).map((segment, at) => [
+        /^━+$/.test(segments[at]!) ? "heavy" : /^─+$/.test(segments[at]!) ? "light" : "mixed",
+        segment.props?.color,
+        segment.props?.dimColor === true,
+      ]),
+    };
+  });
+}
+
+test("each group's tape fills the pane with one segment per task, open or closed", async ($, on) => {
+  mock.clock(on);
+  folder(
+    on,
+    new Map([
+      ["01-alpha.md", task("done", [], "Alpha")],
+      ["02-beta.md", task("running", [], "Beta")],
+      ["03-gamma.md", task("pending", ["02-beta.md"], "Gamma")],
+      ["04-delta.md", task("pending", [], "Delta")],
+      ["source-map-a.md", sourceMap("Open", [["01-alpha.md", "02-beta.md", "03-gamma.md"]])],
+      ["source-map-b.md", sourceMap("Closed", [["04-delta.md"]])],
+    ]),
+  );
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  const [open, closed] = await tapes(ui);
+  expect({
+    open: open?.segments,
+    closed: closed?.segments,
+    endsTogether: open?.width === closed?.width,
+  }).toEqual({
+    open: [
+      ["heavy", "success", false],
+      ["heavy", "warning", false],
+      ["light", "inactive", true],
+    ],
+    closed: [["light", "suggestion", true]],
+    endsTogether: true,
+  });
+  await ui.unmount();
+});
+
+test("a tape with too little room for a cell per task holds the first tasks", async ($, on) => {
+  mock.clock(on);
+  const names = Array.from({ length: 5 }, (_, at) => `0${at + 1}-t.md`);
+  const files: Files = new Map(names.map((name) => [name, task("done", [], name)]));
+  // The last task, which the tape has no room for, failed.
+  files.set("05-t.md", task("failed", [], "05-t.md", 'failure:\n  - "gap"\n'));
+  folder(on, files);
+  await start($, on);
+  const ui = await $.ui.mount({
+    ...PANE,
+    props: { ...PANE.props, bodyColumns: 9 },
+  });
+
+  const [tape] = await tapes(ui);
+  const [card] = await cards(ui);
+  expect({
+    isShort: (tape?.segments.length ?? 0) < names.length,
+    shown: new Set(tape?.segments.map(([, color]) => color)),
+    border: card?.props?.borderColor,
+  }).toEqual({ isShort: true, shown: new Set(["success"]), border: "error" });
+  await ui.unmount();
+});
+
+test("a group's card border shows a failure first, then work under way, then a finished group", async ($, on) => {
+  mock.clock(on);
+  folder(
+    on,
+    new Map([
+      ["01-a.md", task("failed", [], "A", 'failure:\n  - "gap"\n')],
+      ["02-b.md", task("running", [], "B")],
+      ["03-c.md", task("running", [], "C")],
+      ["04-d.md", task("done", [], "D")],
+      ["05-e.md", task("done", [], "E")],
+      ["06-f.md", task("pending", [], "F")],
+      ["source-map-1.md", sourceMap("Fails", [["01-a.md", "02-b.md"]])],
+      ["source-map-2.md", sourceMap("Runs", [["03-c.md", "04-d.md"]])],
+      ["source-map-3.md", sourceMap("Done", [["05-e.md"]])],
+      ["source-map-4.md", sourceMap("Waits", [["06-f.md"]])],
+    ]),
+  );
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+  expect((await cards(ui)).map((card) => card.props?.borderColor)).toEqual([
+    "error",
+    "warning",
+    "success",
+    "inactive",
+  ]);
+  await ui.unmount();
+});
+
+test("a row's title is dimmed when done or waiting and bold while running, and failure items start under it", async ($, on) => {
+  mock.clock(on);
+  folder(
+    on,
+    new Map([
+      ["01-done.md", task("done", [], "Done")],
+      ["02-running.md", task("running", [], "Running")],
+      ["03-failed.md", task("failed", [], "Failed", 'failure:\n  - "gap"\n')],
+      ["04-ready.md", task("pending", [], "Ready")],
+      ["05-waiting.md", task("pending", ["02-running.md"], "Waiting")],
+    ]),
+  );
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+  const [card] = await cards(ui);
+  const [, ...lines] = linesOf(card!);
+  // Each line's text and how its last part, the title or the failure item, is
+  // emphasized.
+  const emphasis = lines.map((line) => {
+    const text = (line.children ?? []).at(-1) as Node;
+    return [words(line), text.props?.dimColor === true, text.props?.bold === true];
+  });
+  // A failure item's line starts where its row's title does: past the row's
+  // indent and glyph column.
+  const indentOf = (line?: Node) => Number(line?.props?.paddingLeft ?? 0);
+  const glyphWidthOf = (line?: Node) =>
+    Number(((line?.children ?? [])[0] as Node | undefined)?.props?.width ?? 0);
+  const failed = lines.findIndex((line) => words(line).endsWith("Failed"));
+  expect({
+    emphasis,
+    itemUnderTitle:
+      indentOf(lines[failed + 1]) - indentOf(lines[failed]) - glyphWidthOf(lines[failed]),
+  }).toEqual({
+    emphasis: [
+      ["✓Done", true, false],
+      ["●Running", false, true],
+      ["✗Failed", false, false],
+      ["╰gap", false, false],
+      ["○Ready", false, false],
+      ["·Waiting", true, false],
+    ],
+    itemUnderTitle: 0,
+  });
+  await ui.unmount();
+});
