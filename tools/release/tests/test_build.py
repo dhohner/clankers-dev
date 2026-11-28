@@ -57,6 +57,7 @@ class BuilderTests(unittest.TestCase):
             "evals/cases.json",
             ".github/workflows/ci.yml",
             "runtime/check.test.ts",
+            "runtime/check.test.tsx",
             "runtime/oracle.whl",
             "runtime/__pycache__/entry.pyc",
         ):
@@ -181,6 +182,10 @@ class RepositoryDistributionTests(unittest.TestCase):
             "plugins/security-guard/src/shell/command-parser.ts",
             "plugins/output-styles/styles/unslop.md",
             "plugins/task-executor/skills/implement/SKILL.md",
+            "plugins/task-executor/hooks/hooks.json",
+            "plugins/task-executor/hooks/register.tsx",
+            "plugins/task-executor/hooks/progress.ts",
+            "plugins/task-executor/types/index.d.ts",
             "plugins/refactor-tools/skills/review-changes/references/verification.md",
         ):
             with self.subTest(path=relative):

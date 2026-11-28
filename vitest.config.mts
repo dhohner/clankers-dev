@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 // then reports every suite in one place instead of pnpm framing three separate runs.
 export default defineConfig({
   test: {
-    projects: ["plugins/*"],
+    // A plugin without a Vitest config, such as task-executor, whose mod tests run under
+    // `claude plugin test`, is no project.
+    projects: ["plugins/*/vitest.config.{ts,mts}"],
   },
 });

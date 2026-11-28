@@ -7,3 +7,6 @@ coverage/
 .claude/
 .corpus-workspace-*/
 **/.ruff_cache/
+# Claude Code writes a mod's generated API types, and a tsconfig.json that extends them, when it loads the mod.
+plugins/*/.claude-plugin/types/
+plugins/task-executor/tsconfig.json

@@ -21,7 +21,16 @@ DEVELOPMENT_PARTS = {
     ".ruff_cache",
     "coverage",
 }
-DEVELOPMENT_SUFFIXES = (".pyc", ".whl", ".test.ts", ".test.js", ".spec.ts", ".spec.js")
+DEVELOPMENT_SUFFIXES = (
+    ".pyc",
+    ".whl",
+    ".test.ts",
+    ".test.tsx",
+    ".test.js",
+    ".spec.ts",
+    ".spec.tsx",
+    ".spec.js",
+)
 
 
 def git(source: Path, *args: str) -> str:
