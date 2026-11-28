@@ -38,6 +38,12 @@ const utf8 = new TextEncoder();
 function folder(on: On, files: Files | undefined) {
   const state = {
     files,
+    // The session's directory, which a shell `cd` moves; the project root stays CWD.
+    cwd: CWD,
+    // When true, a listing of the existing folder rejects, as a refused call does.
+    refusesList: false,
+    // When true, `$.fs.exists` rejects, as a refused call does.
+    refusesExists: false,
     unreadable: new Set<string>(),
     reads: [] as string[],
     // When true, a changed text keeps its file's `mtimeMs`, as a write within
@@ -61,11 +67,13 @@ function folder(on: On, files: Files | undefined) {
     stamps.set(name, { text, mtimeMs: ++clock });
     return clock;
   };
-  on("session.cwd", () => ({ value: CWD }));
+  on("session.cwd", () => ({ value: state.cwd }));
+  on("session.root", () => ({ value: CWD }));
   on("fs.list", (_, e) => {
     if (e.path !== FOLDER || state.files === undefined) {
       throw new Error(`ENOENT: ${e.path}`);
     }
+    if (state.refusesList) throw new Error(`EACCES: ${e.path}`);
     return {
       value: [...state.files.keys()].map((name) => ({
         name,
@@ -75,6 +83,10 @@ function folder(on: On, files: Files | undefined) {
         isLink: false,
       })),
     };
+  });
+  on("fs.exists", (_, e) => {
+    if (state.refusesExists) throw new Error(`EACCES: ${e.path}`);
+    return { value: e.path === FOLDER && state.files !== undefined };
   });
   on("fs.read", async (_, e) => {
     state.reads.push(e.path);
@@ -618,6 +630,52 @@ test("a source map whose read fails keeps a group under its file name until a re
     unread: ["source-map-a.md unreadable", "Other tasks 0/1"],
     read: { "Spec A 0/1": [expect.stringMatching(/running.*Alpha$/)] },
   });
+  await ui.unmount();
+});
+
+// Each change the pane must outlast: a shell `cd`, which moves the session's
+// directory but not its root, and a listing that tells nothing of the files.
+const KEEPING_CASES: [string, (state: ReturnType<typeof folder>) => void][] = [
+  ["a shell cd into a subdirectory", (state) => (state.cwd = `${CWD}/plugins/task-executor`)],
+  ["a failed listing of a folder that still exists", (state) => (state.refusesList = true)],
+  [
+    "a failed listing whose existence check fails too",
+    (state) => {
+      state.refusesList = true;
+      state.refusesExists = true;
+    },
+  ],
+];
+
+for (const [name, change] of KEEPING_CASES) {
+  test(`after ${name}, a timed scan and /task-progress keep the shown tasks`, async ($, on) => {
+    const clock = mock.clock(on);
+    const state = folder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+    await start($, on);
+    const ui = await $.ui.mount(PANE);
+
+    change(state);
+    await clock.advance(10_000);
+    const timed = await headers(ui);
+    const ran = await runCommand($);
+    expect({ timed, ran, commanded: await headers(ui) }).toEqual({
+      timed: ["Other tasks 0/1"],
+      ran: { text: "Task progress pane opened." },
+      commanded: ["Other tasks 0/1"],
+    });
+    await ui.unmount();
+  });
+}
+
+test("once the folder is removed, the pane says it holds no tasks", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = folder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  state.files = undefined;
+  await clock.advance(10_000);
+  expect(await texts(ui)).toEqual(["No agent tasks in action-items/agent-tasks/"]);
   await ui.unmount();
 });
 
