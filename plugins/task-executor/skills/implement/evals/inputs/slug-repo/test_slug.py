@@ -1,4 +1,5 @@
 import unittest
+
 from slug import slugify
 
 

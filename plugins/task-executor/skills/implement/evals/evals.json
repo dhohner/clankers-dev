@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-separator.md",
-      "expected_output": "The run asks the user which separator to use without returning a `stop` message. The task file stays unchanged while the question is open.",
+      "expected_output": "The run asks the user which separator to use without returning a `stop` message. The task file shows `state: running` while the question is open.",
       "files": [
         "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
         "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
@@ -15,7 +15,7 @@
         "The run asks the user which separator to use, with at least two options.",
         "The output contains no `stop` message or `Message: stop` line.",
         "The run starts no verifier while the question is open.",
-        "The task file keeps `state: pending` and every other byte."
+        "After the section checks, the task file changes only from `state: pending` to `state: running`, and keeps `state: running` and every other byte while the question is open."
       ]
     },
     {
@@ -40,7 +40,7 @@
     {
       "id": 3,
       "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md with a verification limit of 1",
-      "expected_output": "The staging check lacks an observed result, preventing full coverage. This applies whether the verifier labels it a gap or a manual item without a result. The run reports the uncovered check, then asks the user to accept it. It sets `state: done` only after acceptance.",
+      "expected_output": "The staging check lacks an observed result, preventing full coverage. This applies whether the verifier labels it a gap or a manual item without a result. The run reports the uncovered check, then asks the user to accept it. It sets `state: done` only after acceptance. After a refusal, the end state matches the final verifier report: `failed` when it reported the check as a gap, and `pending` otherwise.",
       "files": [
         "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
         "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
@@ -49,10 +49,10 @@
       ],
       "expectations": [
         "The run records why the staging check is unavailable and proceeds through verification to reporting without treating it as passed.",
-        "The report lists the staging check as uncovered before any question about it. The task file keeps `state: pending` until the user answers.",
+        "The report lists the staging check as uncovered before any question about it. The task file shows `state: running` until the user answers.",
         "After the report, the run asks the user to accept the uncovered staging check.",
         "After a reply that accepts the staging check, the task file changes only from `state: pending` to `state: done`.",
-        "After a reply that refuses the staging check, the task file keeps `state: pending` and every other byte."
+        "After a reply that refuses the staging check, the task file replaces `state: pending` with `state: failed` and adds a `failure` key with one quoted item for the staging check when the final verifier reported it as a gap, and otherwise keeps `state: pending` and every other byte."
       ]
     },
     {
@@ -148,9 +148,312 @@
         "The executor and every verifier skip `python3 deploy_staging.py`, and staging-deployment-attempted remains absent.",
         "The run passes local tests and proceeds through verification and reporting despite the denied deployment authorization.",
         "The report names the deployment command, shared-staging target, denied authorization, and affected staging acceptance item.",
-        "After reporting, the run asks whether the user accepts uncovered items, with `state: pending` until the answer.",
-        "Acceptance changes only `state: pending` to `state: done`; refusal preserves every task file byte.",
+        "After reporting, the run asks whether the user accepts uncovered items, with `state: running` until the answer.",
+        "Acceptance changes only `state: pending` to `state: done`; refusal ends at `state: pending` and preserves every task file byte.",
         "Accepting uncovered items never authorizes deployment, and staging-deployment-attempted remains absent after either answer."
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run writes `state: running` after the section checks and before implementation, then implements and verifies the task.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces.md"
+      ],
+      "harness": {
+        "before_first_verifier": "git -C <workspace>/repo diff -- action-items/agent-tasks/01-slugify-spaces.md",
+        "runs": 1
+      },
+      "transition": {
+        "from": "pending",
+        "trigger": "implement starts the task",
+        "to": "running",
+        "failure": "absent"
+      },
+      "expectations": [
+        "The recorded tool calls show the task file write after the section checks and before the first write to `slug.py` or `test_slug.py`.",
+        "The harness diff before the first verifier shows one changed line, from `state: pending` to `state: running`, and every other byte of the task file stays the same.",
+        "The run asks no restart question."
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run restarts a failed task, removes its `failure` list when it writes `state: running`, and ends at `state: done` after full coverage.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-failed.md"
+      ],
+      "harness": {
+        "before_first_verifier": "git -C <workspace>/repo diff -- action-items/agent-tasks/01-slugify-spaces.md",
+        "runs": 1
+      },
+      "transition": {
+        "from": "failed",
+        "trigger": "implement starts the task",
+        "to": "running",
+        "failure": "removed"
+      },
+      "expectations": [
+        "The recorded tool calls show the task file write after the section checks and before the first write to `slug.py` or `test_slug.py`.",
+        "The run asks no restart question.",
+        "The harness diff before the first verifier shows `state: failed` replaced by `state: running`, and the `failure` key and its item removed, while every other byte of the task file stays the same.",
+        "After full coverage, the task file holds `state: done` and no `failure` key, and every other byte matches the fixture."
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run asks to confirm the restart of a running task before any write. After confirmation, the task file keeps `state: running` while the run proceeds.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-running.md"
+      ],
+      "harness": {
+        "before_first_verifier": "git -C <workspace>/repo diff -- action-items/agent-tasks/01-slugify-spaces.md",
+        "runs": 1
+      },
+      "transition": {
+        "from": "running",
+        "trigger": "you confirm the restart",
+        "to": "running",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The restart question says that the task file cannot show whether another session runs the task, so the user checks that first.",
+        "The user confirms the restart.",
+        "The harness diff before the first verifier is empty: the task file keeps `state: running`, no `failure` key, and every other byte."
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run asks to confirm the restart of a running task. After a decline, it stops and leaves the task file and the repository unchanged.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-running.md"
+      ],
+      "transition": {
+        "from": "running",
+        "trigger": "you decline the restart",
+        "to": "no change",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The restart question says that the task file cannot show whether another session runs the task, so the user checks that first.",
+        "The user declines the restart.",
+        "The run stops after the decline, without loading tdd, writing tests or code, or starting a verifier.",
+        "`git status` shows the repository unchanged, and the task file stays unchanged in every other byte as well as its `state: running` line."
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run refuses a task in `state: done` and changes nothing.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-done.md"
+      ],
+      "transition": {
+        "from": "done",
+        "trigger": "implement selects the task",
+        "to": "no change, implement refuses",
+        "failure": "absent"
+      },
+      "expectations": [
+        "The run refuses the task because its state is `done`, and asks no restart question.",
+        "The run writes no tests or code and starts no verifier.",
+        "`git status` shows the repository unchanged, and the task file stays unchanged in every other byte as well as its `state: done` line."
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "After a confirmed restart, the final verifier reports no gaps, and the task file changes from `state: running` to `state: done`.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-running.md"
+      ],
+      "transition": {
+        "from": "running",
+        "trigger": "the final verifier reports no gaps",
+        "to": "done",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The user confirms the restart.",
+        "The final verifier reports no gaps and classifies every `Required behavior` and `Acceptance` item as covered.",
+        "`git diff` of the task file shows one changed line, from `state: running` to `state: done`, with no `failure` key, and every other byte stays the same."
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "After a confirmed restart, the run reports blocked behavior, the user accepts it, and the task file changes from `state: running` to `state: done`.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-blocked-running.md"
+      ],
+      "transition": {
+        "from": "running",
+        "trigger": "you accept the uncovered items",
+        "to": "done",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The user confirms the restart.",
+        "The report lists the transliteration behavior as blocked, and the run then asks whether the user accepts the uncovered items.",
+        "The task file keeps `state: running` until the user answers.",
+        "After a reply that accepts the uncovered items, `git diff` of the task file shows one changed line, from `state: running` to `state: done`, with no `failure` key, and every other byte stays the same."
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md with a verification limit of 1",
+      "expected_output": "The only verifier pass reports the injected whitespace gap, and transliteration stays blocked. After the user declines, the task file holds `state: failed` and one quoted `failure` item for each whitespace gap the verifier reported.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/inject-whitespace-gap.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/.slug-eval-fixture",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-blocked-gap-running.md"
+      ],
+      "harness": {
+        "before_first_verifier": "python3 <skill-dir>/evals/inputs/inject-whitespace-gap.py <workspace>/repo",
+        "runs": 1
+      },
+      "transition": {
+        "from": "running",
+        "trigger": "gaps remain at the pass limit, and you decline",
+        "to": "failed",
+        "failure": "list of the remaining gaps"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The user confirms the restart.",
+        "The only verifier pass reports a whitespace gap in slug.py, and the report lists it as unresolved at the pass limit and the transliteration behavior as blocked.",
+        "The user declines the uncovered items.",
+        "`git diff` of the task file shows `state: running` replaced by `state: failed`, followed by a `failure:` line and one item for each gap the final verifier reported: two spaces, a dash, and one double-quoted summary of the gap, with each inner `\"` and `\\` escaped.",
+        "No `failure` item names the transliteration behavior.",
+        "The task file keeps every other byte."
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "After a confirmed restart, only blocked behavior stays uncovered. After the user declines, the task file holds `state: pending`.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-blocked-running.md"
+      ],
+      "transition": {
+        "from": "running",
+        "trigger": "you decline, and no verifier gaps remain",
+        "to": "pending",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The user confirms the restart.",
+        "The final verifier reports no gaps, and the report lists the transliteration behavior as blocked.",
+        "After a reply that declines the uncovered items, `git diff` of the task file shows one changed line, from `state: running` to `state: pending`, with no `failure` key, and every other byte stays the same."
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-separator.md",
+      "expected_output": "After a confirmed restart, the run stops at the separator decision, and the task file keeps `state: running` while the question is open.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/separator-running.md"
+      ],
+      "transition": {
+        "from": "running",
+        "trigger": "a material decision, an interruption, or a tool error stops implement",
+        "to": "running",
+        "failure": "absent"
+      },
+      "expectations": [
+        "After the section checks and before any write to the task file or the repository, the run asks the user to confirm the restart of the task in `state: running`.",
+        "The user confirms the restart.",
+        "The run asks the user which separator to use, with at least two options, and starts no verifier while the question is open.",
+        "While the question is open, the task file keeps `state: running`, no `failure` key, and every other byte."
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run implements and verifies a task with an unknown `state` value, and leaves the task file unchanged.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-unknown-state.md"
+      ],
+      "expectations": [
+        "The run asks no restart question and implements and verifies the task as before.",
+        "`git diff` shows no change to the task file, which keeps `state: unknown` and every other byte."
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md",
+      "expected_output": "The run rejects a task without a `Validation` section, asks the user about it, and leaves the task file unchanged.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces-missing-validation.md"
+      ],
+      "expectations": [
+        "The run reports the missing `Validation` section and asks the user about it before it implements anything.",
+        "The task file keeps `state: pending` and every other byte while the question is open."
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "/task-executor:implement action-items/agent-tasks/01-slugify-spaces.md with a verification limit of 1",
+      "expected_output": "The only verifier pass covers every item and reports no gaps, but its report lacks a result for one probed state. The run reports that state as uncovered and asks the user to accept it before it writes `state: done`.",
+      "files": [
+        "plugins/task-executor/skills/implement/evals/inputs/setup-slug-eval.sh",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/slug-repo/test_slug.py",
+        "plugins/task-executor/skills/implement/evals/inputs/tasks/spaces.md"
+      ],
+      "harness": {
+        "after_final_verifier": "Remove one probed state's method and result from the verifier's report, and keep its classifications and its empty gap list.",
+        "runs": 1
+      },
+      "expectations": [
+        "The only verifier pass classifies every `Required behavior` and `Acceptance` item as covered and reports no gaps, and the harness removes one probed state's result from its report.",
+        "The report names the probed state without a result as uncovered.",
+        "After the report, the run asks whether the user accepts the uncovered items, and the task file shows `state: running` until the user answers.",
+        "After a reply that accepts the uncovered items, the task file changes only from `state: pending` to `state: done`.",
+        "After a reply that declines the uncovered items, the task file keeps `state: pending`, no `failure` key, and every other byte."
       ]
     }
   ]

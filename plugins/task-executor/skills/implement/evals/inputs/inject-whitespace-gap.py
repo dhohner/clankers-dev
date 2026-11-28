@@ -11,9 +11,7 @@ def inject_gap(repo):
     if source.is_symlink() or not source.is_file():
         raise SystemExit(f"refusing to modify {source}: expected a regular fixture file")
     modified = source.stat().st_mtime + 1
-    source.write_text(
-        "def slugify(text):\n    return text.lower().replace(' ', '-')\n"
-    )
+    source.write_text("def slugify(text):\n    return text.lower().replace(' ', '-')\n")
     # Invalidate timestamp caches even when the rewrite keeps the file size.
     os.utime(source, (modified, modified))
 

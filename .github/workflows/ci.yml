@@ -47,6 +47,8 @@ jobs:
               - "plugins/project-advisor/skills/to-spec/**"
               # The to-agent-tasks tests read its template, so any change in the skill runs them.
               - "plugins/project-advisor/skills/to-agent-tasks/**"
+              # The implement eval tests read its scenarios and fixtures, so any change in them runs the tests.
+              - "plugins/task-executor/skills/implement/evals/**"
               # The root package.json holds the Python scripts and the ruff version.
               - "package.json"
               - ".github/workflows/ci.yml"

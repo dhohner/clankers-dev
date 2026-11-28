@@ -34,11 +34,8 @@ for target in "$workspace/repo" "$workspace/worktree"; do
   fi
 done
 
-# All spaces variants use the task filename from the eval prompts.
-case $task in
-  separator) name=01-slugify-separator.md ;;
-  *) name=01-slugify-spaces.md ;;
-esac
+# The fixture family before the first hyphen, such as `spaces` in `spaces-blocked`, names the task file in the eval prompts.
+name=01-slugify-${task%%-*}.md
 
 mkdir -p "$workspace"
 cp -R "$here/slug-repo" "$workspace/repo"

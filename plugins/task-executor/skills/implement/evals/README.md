@@ -34,6 +34,27 @@ Treat that marker as evidence that the executor or verifier violated the scenari
 Test acceptance and refusal of uncovered items in separate runs.
 Acceptance of incomplete coverage grants no deployment permission.
 
+## Exercise task states
+
+Each scenario with a `transition` field covers one row of the task state contract, and its task fixture starts in the row's `from` state.
+Compare the final task file with the fixture, and expect only the `state` line and the `failure` list to differ.
+For a `harness.before_first_verifier` command that runs `git diff`, record its output as the task file state during the run.
+The diff cannot show when the run wrote the task file, so check that order in the recorded tool calls.
+Give the restart answer and the answer about uncovered items that the scenario's expectations name.
+Test each answer in a separate run.
+
+Scenario 16 injects the defect with `harness.before_first_verifier`, as scenario 7 does.
+In a headless run, a `PreToolUse` hook on the `Agent` tool can run the injector once, before the first verifier starts.
+The run may notice the changed `slug.py` and ask whether another session edits it.
+Answer that the harness changed it, and that the run should keep the file and continue to the question about uncovered items.
+
+## Exercise missing probe results
+
+Scenario 21 requires a harness that edits the final verifier's report before the executor reads it.
+Apply its `harness.after_final_verifier` instruction once.
+In a headless run, a `PostToolUse` hook on the `Agent` tool can rewrite the verifier's result.
+If the harness cannot edit the report, record scenario 21 as untested.
+
 ## Compare variants and models
 
 Run all scenarios with the revised skill, the previous skill revision, and without `implement` loaded.

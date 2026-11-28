@@ -1,0 +1,6 @@
+# The eval fixtures and tests run only in maintainer environments, as the to-spec tests do.
+target-version = "py314"
+line-length = 100
+
+[lint]
+extend-select = ["E", "W", "B"]

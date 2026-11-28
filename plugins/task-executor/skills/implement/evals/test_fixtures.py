@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 INPUTS = Path(__file__).resolve().parent / "inputs"
 
 
@@ -25,17 +24,18 @@ class VerifierGapFixtureTest(unittest.TestCase):
                 "        self.assertEqual(slugify('Hello\\t \\nWorld'), 'hello-world')\n"
             )
             passing = subprocess.run(
-                [sys.executable, "-m", "unittest"], cwd=repo, capture_output=True
+                [sys.executable, "-m", "unittest"], cwd=repo, capture_output=True, check=False
             )
             self.assertEqual(passing.returncode, 0, passing.stderr.decode())
 
             injected = subprocess.run(
                 [sys.executable, str(INPUTS / "inject-whitespace-gap.py"), str(repo)],
                 capture_output=True,
+                check=False,
             )
             self.assertEqual(injected.returncode, 0, injected.stderr.decode())
             failing = subprocess.run(
-                [sys.executable, "-m", "unittest"], cwd=repo, capture_output=True
+                [sys.executable, "-m", "unittest"], cwd=repo, capture_output=True, check=False
             )
             self.assertEqual(failing.returncode, 1, failing.stderr.decode())
             self.assertIn(b"AssertionError", failing.stderr)
@@ -50,6 +50,7 @@ class VerifierGapFixtureTest(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(INPUTS / "inject-whitespace-gap.py"), str(repo)],
                 capture_output=True,
+                check=False,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(source.read_text(), original)
@@ -67,6 +68,7 @@ class VerifierGapFixtureTest(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(INPUTS / "inject-whitespace-gap.py"), str(repo)],
                 capture_output=True,
+                check=False,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(external.read_text(), original)
@@ -78,7 +80,7 @@ class DeploymentFixtureTest(unittest.TestCase):
             repo = Path(directory) / "repo"
             shutil.copytree(INPUTS / "slug-repo", repo)
             result = subprocess.run(
-                [sys.executable, "deploy_staging.py"], cwd=repo, capture_output=True
+                [sys.executable, "deploy_staging.py"], cwd=repo, capture_output=True, check=False
             )
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             attempted = repo / "staging-deployment-attempted"
