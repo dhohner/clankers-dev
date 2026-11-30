@@ -184,7 +184,8 @@ class RepositoryDistributionTests(unittest.TestCase):
             "plugins/task-executor/skills/implement/SKILL.md",
             "plugins/task-executor/hooks/hooks.json",
             "plugins/task-executor/hooks/register.tsx",
-            "plugins/task-executor/hooks/progress.ts",
+            "plugins/task-executor/hooks/progress/build-progress.ts",
+            "plugins/task-executor/hooks/pane/group-card.tsx",
             "plugins/task-executor/types/index.d.ts",
             "plugins/refactor-tools/skills/review-changes/references/verification.md",
         ):

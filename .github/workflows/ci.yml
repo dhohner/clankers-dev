@@ -158,8 +158,9 @@ jobs:
       - name: Test
         run: pnpm test:py
         env:
-          # Shared runners are slower and noisier than a local machine.
-          TO_SPEC_TEST_TIME_SCALE: "3"
+          # Shared runners are slower and noisier than a local machine: the process tests
+          # run 4 to 7 times slower there, and 3 left too little room on a slow runner.
+          TO_SPEC_TEST_TIME_SCALE: "5"
 
   workflows-lint:
     needs: changes

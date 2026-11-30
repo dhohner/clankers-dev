@@ -4,7 +4,7 @@ The pane suite reads the same cases, so the two parsers agree on every one.
 A case is rejected when the validator reports a frontmatter or `depends_on` entry
 problem; whether a named predecessor exists, or precedes the task, does not count.
 
-Run: uv run --no-project --isolated --python 3.14 python plugins/task-executor/test/check_frontmatter_cases.py
+Run: uv run --no-project --isolated --python 3.14 python plugins/task-executor/tests/check_frontmatter_cases.py
 """
 
 import json
