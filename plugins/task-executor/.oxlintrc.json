@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["../../tools/oxlint/anti-slop.json"],
+  "jsPlugins": [{ "name": "anti-slop", "specifier": "../../tools/oxlint/anti-slop/index.ts" }],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    // Test support polls until a check passes and runs event handlers in registration order, so
+    // their awaits cannot be batched with `Promise.all`.
+    "no-await-in-loop": "off"
+  }
+}

@@ -1,11 +1,9 @@
 import { defineConfig } from "vitest/config";
 
-// Each plugin keeps its own vitest.config.ts, which Vitest loads as a project. One run
-// then reports every suite in one place instead of pnpm framing three separate runs.
+// Vitest loads each plugin's own config as a project, so one run reports every suite in one place.
 export default defineConfig({
   test: {
-    // A plugin without a Vitest config, such as task-executor, whose mod tests run under
-    // `claude plugin test`, is no project.
+    // The Claude Code tests of task-executor run under `claude plugin test` instead.
     projects: ["plugins/*/vitest.config.{ts,mts}"],
   },
 });

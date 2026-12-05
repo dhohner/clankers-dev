@@ -11,7 +11,7 @@ It lists `action-items/agent-tasks/`, reads the task files and source maps, stor
 | `progress/`           | Parsing and grouping: file texts in, `TaskProgress` out.                             | None.                                       |
 | `scanner/`            | Folder listing, chunked file reads, scan timing, and the order of overlapping scans. | Reads files and writes the stored progress. |
 | `state.ts`            | The two session values and every read and write of them.                             | Session state.                              |
-| `pane/`               | The pane's components and the style of each task marker.                             | None.                                       |
+| `pane/`               | The pane's components, the style of each task marker, and the tape's measures.       | None.                                       |
 | `../types/index.d.ts` | The types of the stored values, declared for `claude plugin validate`.               | None.                                       |
 
 Data flows one way: `scanner/` reads files, `progress/` builds groups from their text, `state.ts` stores them, and `pane/` draws what is stored.

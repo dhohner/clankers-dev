@@ -38,6 +38,7 @@ jobs:
               - "plugins/insomniac/**"
               - "plugins/output-styles/**"
               - "plugins/security-guard/**"
+              - "plugins/task-executor/**"
               - "package.json"
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
