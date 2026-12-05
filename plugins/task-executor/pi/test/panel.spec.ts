@@ -6,7 +6,7 @@ import { sourceMap, task } from "../../tests/support/task-files.ts";
 import taskProgress from "../extension.ts";
 import { eventually } from "./support/eventually.ts";
 import { holdScanClock, startPi, textOf } from "./support/pi-session.ts";
-import { project } from "./support/task-folder.ts";
+import { RUNNING_ALPHA, project } from "./support/task-folder.ts";
 
 const NO_TASKS = `No agent tasks in ${TASK_FOLDER}/`;
 
@@ -125,8 +125,6 @@ test("the open panel shows a changed task within 10 seconds", async () => {
   vi.advanceTimersByTime(10_000);
   await eventually(() => expect(textOf(pi)).toContain("✓ Alpha"));
 });
-
-const RUNNING_ALPHA = { "01-alpha.md": task("running", [], "Alpha") };
 
 test("Escape returns the keyboard to the editor and keeps the panel, a second /task-progress takes it back, and q closes the panel", async () => {
   const { cwd } = await project(RUNNING_ALPHA);

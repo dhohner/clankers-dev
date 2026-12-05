@@ -70,10 +70,13 @@ export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
   // SAFETY: The extension reads only these context members.
   const ctx = context as ExtensionCommandContext;
 
+  // Pi shows an overlay a moment after a handler asks for it.
   const emit = async (type: string) => {
     for (const [name, handler] of handlers) {
       if (name === type) await handler({ type }, ctx);
     }
+
+    await new Promise(setImmediate);
   };
 
   onTestFinished(async () => {
@@ -94,6 +97,10 @@ export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
       await new Promise(setImmediate);
     },
     type: (data: string) => terminal.input(data),
+    resize: (width: number) => {
+      terminal.columns = width;
+      tui.requestRender();
+    },
     // Every byte written since screen() last began: the frame it drew, then any later renders.
     written: () => terminal.written.join(""),
     // The terminal's rows as plain text, without trailing spaces.
@@ -237,7 +244,7 @@ class FakeTerminal implements Terminal {
   readonly setProgramStatus = ignore;
 
   constructor(
-    readonly columns: number,
+    public columns: number,
     readonly rows: number,
   ) {}
 

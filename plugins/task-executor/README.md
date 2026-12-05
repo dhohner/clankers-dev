@@ -95,7 +95,7 @@ Pi has a [panel](#task-progress-panel-in-pi) instead, and Codex has neither.
 
 ### Task progress panel in Pi
 
-In Pi 1.7.0 or later, `/task-progress` shows the same groups, markers, done counts, and failure items in a floating panel at the right edge of the terminal.
+In Pi 1.7.0 or later, a floating panel at the right edge of the terminal shows the same groups, markers, done counts, and failure items.
 Install it from a local checkout:
 
 ```sh
@@ -103,6 +103,9 @@ pi install ./plugins/task-executor
 ```
 
 - The panel reads `action-items/agent-tasks/` under the folder where the Pi session runs, every two seconds, and never writes to it.
+- The panel opens at each session start, also after `/new`, `/resume`, and `/reload`, when the folder holds at least one task file, and the editor keeps the keyboard.
+- A panel that opened at session start shows only while the terminal is at least 120 columns wide, and appears or hides when a resize crosses that width.
+- `/task-progress` opens the panel at any time, also when the folder is empty or missing, and from then on the panel shows at any width.
 - It is 48 columns wide, or as wide as a narrower terminal, and in fullscreen mode it ends above the editor.
 - A group with a running or failed task is open, and every other group is closed.
 - `/task-progress` gives the panel the keyboard, also when the panel is already open.

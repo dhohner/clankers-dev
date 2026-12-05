@@ -165,3 +165,14 @@ test("an older scan that ends first changes nothing while the newest one still r
   await new Promise(setImmediate);
   expect({ during, after: textOf(pi).includes("Shown") }).toEqual({ during: true, after: true });
 });
+
+test("a read of a folder that a caller has listed reads only the listed files", async () => {
+  const { folder } = await project({
+    "01-alpha.md": running("Alpha"),
+    "02-beta.md": running("Beta"),
+  });
+
+  expect([...((await readTaskFolder(folder, ["01-alpha.md"])) ?? []).keys()]).toEqual([
+    "01-alpha.md",
+  ]);
+});

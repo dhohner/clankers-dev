@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { onTestFinished } from "vitest";
 
 import { TASK_FOLDER } from "../../../hooks/progress/task-folder.ts";
+import { task } from "../../../tests/support/task-files.ts";
+
+export const RUNNING_ALPHA = { "01-alpha.md": task("running", [], "Alpha") };
 
 // A new project whose task folder holds these files, or no task folder without them.
 export async function project(files?: Record<string, string>) {

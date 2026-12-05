@@ -20,6 +20,9 @@ const TITLE = "Task progress";
 
 const KEYS = "esc editor · q close";
 
+// A panel that opened by itself shows only from this width, so that it leaves room for the chat.
+const MIN_COLUMNS = 120;
+
 // Both of Pi's renderers have this method, which its TUI type leaves out.
 export type FocusTui = TUI & Pick<TuiAltScreen, "getFocusedComponent">;
 
@@ -39,17 +42,32 @@ export class TaskPanel implements Component, Focusable {
     private readonly theme: Theme,
     private readonly read: () => ReturnType<typeof readTaskFolder>,
     private readonly close: () => void,
+    // Whether the user asked for the panel, rather than session start opening it.
+    private isRequested: boolean,
   ) {}
 
   // Pi hands over the handle once it shows the panel.
   show(handle: OverlayHandle): void {
     this.#handle = handle;
-    this.takeKeyboard();
+
+    if (this.isRequested) this.#takeKeyboard();
+  }
+
+  // Pi asks on every render whether the panel shows at the terminal's width.
+  isVisibleAt(columns: number): boolean {
+    return this.isRequested || columns >= MIN_COLUMNS;
+  }
+
+  // Asking for the panel shows it at any width from then on.
+  request(): void {
+    this.isRequested = true;
+    this.#takeKeyboard();
+    void this.scan();
   }
 
   // An extension can replace the editor while the panel is open, and the handle only remembers the
   // editor from when the panel opened.
-  takeKeyboard(): void {
+  #takeKeyboard(): void {
     if (this.#handle === undefined || this.#handle.isFocused()) return;
     this.#editor = this.tui.getFocusedComponent();
     this.#handle.focus();
@@ -74,7 +92,11 @@ export class TaskPanel implements Component, Focusable {
     const files = await this.read();
 
     if (ticket !== this.#latestTicket || files === undefined) return;
+    this.seed(files);
+  }
 
+  // Shows files that were read before the panel opened, as if a scan had read them.
+  seed(files: ReadonlyMap<string, FileText>): void {
     // The timer rescans an idle folder, and a render would repaint the terminal for nothing.
     if (this.#files !== undefined && isSameFiles(this.#files, files, (content) => content)) return;
 

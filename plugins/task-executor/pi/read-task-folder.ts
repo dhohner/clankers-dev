@@ -4,20 +4,31 @@ import { join } from "node:path";
 import { isProgressFile } from "../hooks/progress/task-folder";
 import type { FileText } from "../hooks/progress/task-folder";
 
-// The text of each task file and source map by file name. A missing folder holds nothing, while a
-// failed listing of a folder that still exists leaves its contents unknown, hence undefined.
-export async function readTaskFolder(folder: string): Promise<Map<string, FileText> | undefined> {
+// The names of the task files and source maps in a folder. A missing folder holds none, while a
+// failed listing of a folder that still exists leaves them unknown, hence undefined.
+export async function listTaskFolder(folder: string): Promise<string[] | undefined> {
   let entries;
 
   try {
     entries = await readdir(folder, { withFileTypes: true });
   } catch {
-    return (await isMissing(folder)) ? new Map() : undefined;
+    return (await isMissing(folder)) ? [] : undefined;
   }
 
-  const names = entries
+  return entries
     .filter((entry) => entry.isFile() && isProgressFile(entry.name))
     .map((entry) => entry.name);
+}
+
+// The text of each task file and source map by file name, of `listed` when a caller has listed the
+// folder already. Undefined when the folder's listing fails, as for listTaskFolder.
+export async function readTaskFolder(
+  folder: string,
+  listed?: readonly string[],
+): Promise<Map<string, FileText> | undefined> {
+  const names = listed ?? (await listTaskFolder(folder));
+
+  if (names === undefined) return undefined;
 
   return new Map(
     await Promise.all(
