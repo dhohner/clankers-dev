@@ -111,7 +111,7 @@ test("the panel names its keys while it has the keyboard", async () => {
   const focused = pi.screen()[0];
   pi.type("\x1b");
   expect([focused, pi.screen()[0]]).toEqual([
-    "Task progress               esc editor · q close",
+    "Task progress    ↑↓ enter · esc editor · q close",
     "Task progress",
   ]);
 });

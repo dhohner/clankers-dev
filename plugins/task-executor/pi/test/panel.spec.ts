@@ -291,3 +291,21 @@ test("once another component takes the keyboard from the panel, the panel never 
   await mount("editor again");
   expect(typed).toEqual(["new editor a", "settings a", "editor again a"]);
 });
+
+// The title takes 13 columns, the full key hint 31, and the short one 18, each after a space.
+test.for([
+  [45, "Task progress ↑↓ enter · esc editor · q close"],
+  [44, `Task progress${" ".repeat(13)}↑↓ enter · esc · q`],
+  [32, "Task progress ↑↓ enter · esc · q"],
+  [31, "Task progress"],
+] as const)(
+  "a panel %i columns wide shows the key hint that fits beside its title",
+  async ([columns, header]) => {
+    const { cwd } = await project(RUNNING_ALPHA);
+    const pi = startPi(taskProgress, { cwd, columns });
+    await pi.command();
+    await eventually(() => expect(textOf(pi)).toContain("Alpha"));
+
+    expect(pi.screen()[0]).toBe(header);
+  },
+);

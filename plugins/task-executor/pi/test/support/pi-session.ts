@@ -1,6 +1,8 @@
 // A Pi session around the extension: Pi's own terminal renderer with a chat above a docked editor,
 // as in Pi 1.7.0, over a terminal whose screen a test reads.
 
+import { randomUUID } from "node:crypto";
+
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
@@ -23,25 +25,47 @@ import { onTestFinished, vi } from "vitest";
 
 type Command = Parameters<ExtensionAPI["registerCommand"]>[1];
 
-type Handler = (event: { type: string }, ctx: ExtensionContext) => void | Promise<void>;
+type Event = { type: string; reason?: string };
+
+type Handler = (event: Event, ctx: ExtensionContext) => void | Promise<void>;
+
+// The theme members that the panel uses.
+type PanelTheme = Pick<Theme, "fg" | "bold" | "inverse">;
 
 type Factory = Parameters<ExtensionContext["ui"]["custom"]>[0];
 
 type Host = { theme: Theme; keybindings: Parameters<Factory>[2] };
 
+type Install = (pi: ExtensionAPI) => void;
+
 type Options = {
   cwd: string;
+  // Evaluates the extension module again, as Pi does when it loads the extension for `/reload`.
+  loadAgain?: () => Promise<Install>;
   mode?: ExtensionContext["mode"];
   tuiMode?: TUI["mode"];
   columns?: number;
   rows?: number;
+  // Whether the theme styles text, which Pi's does not when the terminal has no colors.
+  styled?: boolean;
 };
 
-export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
-  const { cwd, mode = "tui", tuiMode = "fullscreen", columns = 100, rows = 40 } = options;
+export function startPi(first: Install, options: Options) {
+  const {
+    cwd,
+    mode = "tui",
+    tuiMode = "fullscreen",
+    columns = 100,
+    rows = 40,
+    styled = true,
+  } = options;
+
+  let install = first;
   const terminal = new FakeTerminal(columns, rows);
   const { tui, editor } = mountChat(terminal, tuiMode);
   const overlays: OverlayHandle[] = [];
+  // Removes each open overlay without settling its promise, as Pi does when it replaces extensions.
+  const removers = new Set<() => void>();
   const handlers: [string, Handler][] = [];
   const commands = new Map<string, Command>();
 
@@ -57,30 +81,49 @@ export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
   };
 
   // SAFETY: The extension registers only event handlers and a command.
-  install(api as ExtensionAPI);
+  const load = () => install(api as ExtensionAPI);
+  load();
+
+  let sessionId: string = randomUUID();
 
   const context: Pick<ExtensionContext, "mode" | "cwd"> & {
     ui: Pick<ExtensionContext["ui"], "custom">;
+    sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId">;
   } = {
     mode,
     cwd,
-    ui: { custom: customOverlay(tui, overlays) },
+    ui: { custom: customOverlay(tui, overlays, removers, styled ? theme : unstyled) },
+    sessionManager: { getSessionId: () => sessionId },
   };
 
   // SAFETY: The extension reads only these context members.
   const ctx = context as ExtensionCommandContext;
 
   // Pi shows an overlay a moment after a handler asks for it.
-  const emit = async (type: string) => {
+  const emit = async (type: string, reason?: string) => {
     for (const [name, handler] of handlers) {
-      if (name === type) await handler({ type }, ctx);
+      if (name === type) await handler({ type, reason }, ctx);
     }
 
     await new Promise(setImmediate);
   };
 
+  // As Pi 1.7.0 does for /reload, /new, /resume, and a fork: the old extension shuts down, its
+  // overlays go, and a newly loaded extension starts in the next session.
+  const replaceExtension = async (reason: string, nextId = sessionId) => {
+    await emit("session_shutdown", reason);
+
+    for (const remove of [...removers].toReversed()) remove();
+    handlers.length = 0;
+    commands.clear();
+    sessionId = nextId;
+    install = (await options.loadAgain?.()) ?? install;
+    load();
+    await emit("session_start", reason);
+  };
+
   onTestFinished(async () => {
-    await emit("session_shutdown");
+    await emit("session_shutdown", "quit");
     tui.stop();
   });
 
@@ -96,9 +139,19 @@ export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
       await command.handler("", ctx);
       await new Promise(setImmediate);
     },
+    sessionId: () => sessionId,
+    reload: () => replaceExtension("reload"),
+    newSession: () => replaceExtension("new", randomUUID()),
+    resume: (id: string) => replaceExtension("resume", id),
     type: (data: string) => terminal.input(data),
-    resize: (width: number) => {
+    // A left click at a screen cell, counted from 0, as a terminal in SGR mouse mode reports it.
+    click: (col: number, row: number) => {
+      terminal.input(`\u001b[<0;${col + 1};${row + 1}M`);
+      terminal.input(`\u001b[<0;${col + 1};${row + 1}m`);
+    },
+    resize: (width: number, height = terminal.rows) => {
       terminal.columns = width;
+      terminal.rows = height;
       tui.requestRender();
     },
     // Every byte written since screen() last began: the frame it drew, then any later renders.
@@ -108,7 +161,7 @@ export function startPi(install: (pi: ExtensionAPI) => void, options: Options) {
       terminal.written.length = 0;
       tui.renderNow(true);
 
-      return rowsOf(terminal.written.join(""), rows);
+      return rowsOf(terminal.written.join(""), terminal.rows);
     },
   };
 }
@@ -151,7 +204,12 @@ function mountChat(terminal: Terminal, mode: TUI["mode"]) {
 }
 
 // Follows showExtensionCustom() of Pi 1.7.0's interactive mode for an overlay.
-function customOverlay(tui: TUI, overlays: OverlayHandle[]): ExtensionContext["ui"]["custom"] {
+function customOverlay(
+  tui: TUI,
+  overlays: OverlayHandle[],
+  removers: Set<() => void>,
+  theme: PanelTheme,
+): ExtensionContext["ui"]["custom"] {
   return (factory, options) =>
     new Promise((resolve, reject) => {
       let close = ignore;
@@ -173,11 +231,13 @@ function customOverlay(tui: TUI, overlays: OverlayHandle[]): ExtensionContext["u
         );
 
         close = () => {
+          if (!removers.delete(close)) return;
           handle.hide();
           overlays.splice(overlays.indexOf(handle), 1);
           component.dispose?.();
         };
 
+        removers.add(close);
         overlays.push(handle);
         options?.onHandle?.(handle);
       };
@@ -206,9 +266,30 @@ const CODES = new Map<ThemeColor, number>([
   ["dim", 37],
 ]);
 
-const theme: Pick<Theme, "fg" | "bold"> = {
-  fg: (token, text) => `\u001b[${CODES.get(token)}m${text}\u001b[39m`,
+let colorCalls = 0;
+
+// How many times a panel has colored text, which it does for each line it draws.
+export const colorCallCount = () => colorCalls;
+
+const theme: PanelTheme = {
+  fg: (token, text) => {
+    colorCalls += 1;
+
+    return `\u001b[${CODES.get(token)}m${text}\u001b[39m`;
+  },
   bold: plain,
+  inverse: (text) => `\u001b[7m${text}\u001b[27m`,
+};
+
+// As Pi's theme with FORCE_COLOR=0, which returns every text unchanged.
+const unstyled: PanelTheme = {
+  fg: (_token, text) => {
+    colorCalls += 1;
+
+    return text;
+  },
+  bold: plain,
+  inverse: plain,
 };
 
 // Each row of a forced fullscreen frame follows a cursor move to the row and a line clear.
@@ -245,7 +326,7 @@ class FakeTerminal implements Terminal {
 
   constructor(
     public columns: number,
-    readonly rows: number,
+    public rows: number,
   ) {}
 
   start(onInput: (data: string) => void): void {
