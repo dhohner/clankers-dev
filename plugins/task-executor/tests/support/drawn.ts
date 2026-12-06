@@ -25,8 +25,11 @@ export const markerOf = (rows: string[], title: string) =>
 
 export type Node = { props?: Record<string, unknown>; children?: unknown[] };
 
+// The no-tasks message draws a lone Text whose only child is a string: no card.
 export async function cards(ui: { drawn: () => Promise<unknown> }) {
-  return (((await ui.drawn()) as Node).children ?? []) as Node[];
+  return (((await ui.drawn()) as Node).children ?? []).filter(
+    (child): child is Node => typeof child === "object" && child !== null,
+  );
 }
 
 const isTape = (node: Node) => String(node.props?.key).startsWith("tape:");

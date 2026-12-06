@@ -3,12 +3,13 @@
 // slow down or make fail.
 
 import type { Engine } from "claude-code/testing";
-import type { On } from "claude-code";
+import type { On, VcsWorkingCopy } from "claude-code";
 
 import { TASK_FOLDER } from "../../hooks/progress/task-folder";
 
 export const CWD = "/work";
 export const FOLDER = `${CWD}/${TASK_FOLDER}`;
+export const SUBDIRECTORY = `${CWD}/plugins/task-executor`;
 
 export const PANE = {
   plugin: "task-executor",
@@ -44,23 +45,54 @@ function toBase64(bytes: Uint8Array): string {
   return (bytes as unknown as { toBase64(): string }).toBase64();
 }
 
+// A pause a handler reaches, then waits at until the test releases it.
+type Gate = { reach: () => void; released: Promise<void> };
+
+function armGate(arm: (gate: Gate) => void) {
+  const { promise: reached, resolve: reach } = deferred();
+  const { promise: released, resolve: release } = deferred();
+  arm({ reach, released });
+  return { reached, release };
+}
+
+async function passGate(gate: Gate | undefined) {
+  if (gate === undefined) return;
+  gate.reach();
+  await gate.released;
+}
+
 export function fakeFolder(on: On, files: Files | undefined) {
   const state = {
     files,
+    // Where the task folder the fake serves sits.
+    folder: FOLDER,
     cwd: CWD,
+    root: CWD,
+    // The working copy the session root is in: its own root and the repository's
+    // main copy, or null outside one.
+    copy: { root: CWD, mainRoot: CWD } as Pick<VcsWorkingCopy, "root" | "mainRoot"> | null,
+    refusesDetect: false,
+    detections: 0,
     refusesList: false,
     refusesExists: false,
     unreadable: new Set<string>(),
     reads: [] as string[],
     keepsMtime: false,
     pause(name: string) {
-      const { promise: reached, resolve: reach } = deferred();
-      const { promise: released, resolve: release } = deferred();
-      paused.set(name, { reach, released });
-      return { reached, release };
+      return armGate((gate) => paused.set(name, gate));
+    },
+    // Holds the next detection's answer, as the state gave it at the call, until release.
+    pauseDetect() {
+      return armGate((gate) => (pausedDetect = gate));
+    },
+    // Holds the next session root answer, as the state gave it at the call, until release.
+    pauseRoot() {
+      return armGate((gate) => (pausedRoot = gate));
     },
   };
-  const paused = new Map<string, { reach: () => void; released: Promise<void> }>();
+  let pausedDetect: Gate | undefined;
+  let pausedRoot: Gate | undefined;
+  const paused = new Map<string, Gate>();
   const stamps = new Map<string, { text: string; mtimeMs: number }>();
   let clock = 0;
   const mtimeOf = (name: string, text: string) => {
@@ -70,9 +102,43 @@ export function fakeFolder(on: On, files: Files | undefined) {
     return clock;
   };
   on("session.cwd", () => ({ value: state.cwd }));
-  on("session.root", () => ({ value: CWD }));
+  on("session.root", async () => {
+    const value = state.root;
+    const gate = pausedRoot;
+    pausedRoot = undefined;
+    await passGate(gate);
+    return { value };
+  });
+  const detect = (path: string): VcsWorkingCopy | null => {
+    state.detections += 1;
+    if (state.refusesDetect) throw new Error(`remote session: ${path}`);
+    if (state.copy === null || !path.startsWith(state.copy.root)) return null;
+    return {
+      vcs: "git",
+      ...state.copy,
+      revision: null,
+      branch: null,
+      defaultBranch: null,
+      remote: null,
+    };
+  };
+  on("vcs.detect", async (_, e) => {
+    const gate = pausedDetect;
+    pausedDetect = undefined;
+    let answer: () => VcsWorkingCopy | null;
+    try {
+      const copy = detect(e.path);
+      answer = () => copy;
+    } catch (error) {
+      answer = () => {
+        throw error;
+      };
+    }
+    await passGate(gate);
+    return answer();
+  });
   on("fs.list", (_, e) => {
-    if (e.path !== FOLDER || state.files === undefined) {
+    if (e.path !== state.folder || state.files === undefined) {
       throw new Error(`ENOENT: ${e.path}`);
     }
     if (state.refusesList) throw new Error(`EACCES: ${e.path}`);
@@ -88,18 +154,15 @@ export function fakeFolder(on: On, files: Files | undefined) {
   });
   on("fs.exists", (_, e) => {
     if (state.refusesExists) throw new Error(`EACCES: ${e.path}`);
-    return { value: e.path === FOLDER && state.files !== undefined };
+    return { value: e.path === state.folder && state.files !== undefined };
   });
   on("fs.read", async (_, e) => {
     state.reads.push(e.path);
-    const name = e.path.slice(FOLDER.length + 1);
-    const pause = paused.get(name);
-    if (pause !== undefined) {
-      paused.delete(name);
-      pause.reach();
-      await pause.released;
-    }
-    const text = e.path.startsWith(`${FOLDER}/`) ? state.files?.get(name) : undefined;
+    const name = e.path.slice(state.folder.length + 1);
+    const gate = paused.get(name);
+    paused.delete(name);
+    await passGate(gate);
+    const text = e.path.startsWith(`${state.folder}/`) ? state.files?.get(name) : undefined;
     if (text === undefined) throw new Error(`ENOENT: ${e.path}`);
     if (state.unreadable.has(name)) throw new Error(`EACCES: ${e.path}`);
     const bytes = utf8.encode(text);

@@ -1,4 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 
 import {
   CWD,
@@ -6,6 +7,7 @@ import {
   PANE,
   PROGRESS,
   MAX_READ,
+  SUBDIRECTORY,
   utf8,
   fakeFolder,
   runCommand,
@@ -14,9 +16,28 @@ import {
 import type { Files } from "./support/session";
 import { task, sourceMap, raw } from "./support/task-files";
 import { headers, texts, rowsByGroup } from "./support/drawn";
+import { TASK_FOLDER } from "../hooks/progress/task-folder";
 
 const KEEPING_CASES: [string, (state: ReturnType<typeof fakeFolder>) => void][] = [
-  ["a shell cd into a subdirectory", (state) => (state.cwd = `${CWD}/plugins/task-executor`)],
+  ["a shell cd into a subdirectory", (state) => (state.cwd = SUBDIRECTORY)],
+  [
+    "a shell cd into a subdirectory outside a working copy",
+    (state) => {
+      state.copy = null;
+      state.cwd = SUBDIRECTORY;
+    },
+  ],
+  [
+    "a move of the session root into a subdirectory of the working copy",
+    (state) => (state.root = SUBDIRECTORY),
+  ],
+  [
+    "a move of the session root into a subdirectory of a linked worktree",
+    (state) => {
+      state.copy = { root: CWD, mainRoot: "/main" };
+      state.root = SUBDIRECTORY;
+    },
+  ],
   ["a failed listing of a folder that still exists", (state) => (state.refusesList = true)],
   [
     "a failed listing whose existence check fails too",
@@ -42,6 +63,134 @@ for (const [name, change] of KEEPING_CASES) {
       timed: ["Other tasks 0/1"],
       ran: { text: "Task progress pane opened." },
       commanded: ["Other tasks 0/1"],
+    });
+    await ui.unmount();
+  });
+}
+
+test("when the working copy cannot be detected, the pane shows the tasks under the session root", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = fakeFolder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  state.refusesDetect = true;
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  const started = await headers(ui);
+  state.files?.set("02-beta.md", task("pending", [], "Beta"));
+  await clock.advance(10_000);
+  expect({ started, timed: await headers(ui) }).toEqual({
+    started: ["Other tasks 0/1"],
+    timed: ["Other tasks 0/2"],
+  });
+  await ui.unmount();
+});
+
+test("a working copy lookup that rejects at /task-progress keeps the folder found earlier for the same session root", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = fakeFolder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  state.root = SUBDIRECTORY;
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  state.refusesDetect = true;
+  await runCommand($);
+  const commanded = await headers(ui);
+  await clock.advance(10_000);
+  expect({ commanded, timed: await headers(ui) }).toEqual({
+    commanded: ["Other tasks 0/1"],
+    timed: ["Other tasks 0/1"],
+  });
+  await ui.unmount();
+});
+
+test("after a working copy lookup rejects for a new session root, a timed scan finds the copy within 10 seconds of detection recovering", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = fakeFolder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  state.root = SUBDIRECTORY;
+  state.refusesDetect = true;
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  const started = await texts(ui);
+  state.refusesDetect = false;
+  await clock.advance(10_000);
+  expect({ started, timed: await headers(ui) }).toEqual({
+    started: ["No agent tasks in action-items/agent-tasks/"],
+    timed: ["Other tasks 0/1"],
+  });
+  await ui.unmount();
+});
+
+test("while working copy lookups keep rejecting, timed scans retry the lookup at most once every 8 seconds", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = fakeFolder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  state.refusesDetect = true;
+  await start($, on);
+
+  state.detections = 0;
+  await clock.advance(20_000);
+  expect(state.detections).toBe(2);
+});
+
+test("a working copy that appears around an unchanged session root moves the folder at /task-progress", async ($, on) => {
+  const clock = mock.clock(on);
+  const state = fakeFolder(on, new Map([["01-alpha.md", task("running", [], "Alpha")]]));
+  state.copy = null;
+  state.root = SUBDIRECTORY;
+  await start($, on);
+  const ui = await $.ui.mount(PANE);
+
+  state.copy = { root: CWD, mainRoot: CWD };
+  await clock.advance(10_000);
+  const timed = await texts(ui);
+  await runCommand($);
+  expect({ timed, commanded: await headers(ui) }).toEqual({
+    timed: ["No agent tasks in action-items/agent-tasks/"],
+    commanded: ["Other tasks 0/1"],
+  });
+  await ui.unmount();
+});
+
+// Each case moves the task folder from the session root to the working copy's
+// root while the edit to the file keeps its size and modification time.
+type Move = (state: ReturnType<typeof fakeFolder>, $: Engine) => Promise<void>;
+
+const MOVING_CASES: [string, Move][] = [
+  [
+    "/task-progress moves to a folder whose listing fails",
+    async (state, $) => {
+      state.refusesList = true;
+      await runCommand($);
+      state.refusesList = false;
+    },
+  ],
+  [
+    "a move of the session root to the working copy's root",
+    async (state) => {
+      state.root = CWD;
+    },
+  ],
+];
+
+for (const [name, move] of MOVING_CASES) {
+  test(`after ${name}, a timed scan shows the new folder's text, not the earlier folder's`, async ($, on) => {
+    const clock = mock.clock(on);
+    const files: Files = new Map([["01-alpha.md", task("running", [], "Alpha")]]);
+    const state = fakeFolder(on, files);
+    state.copy = null;
+    state.root = SUBDIRECTORY;
+    state.folder = `${SUBDIRECTORY}/${TASK_FOLDER}`;
+    state.keepsMtime = true;
+    await start($, on);
+    const ui = await $.ui.mount(PANE);
+
+    state.copy = { root: CWD, mainRoot: CWD };
+    state.folder = FOLDER;
+    files.set("01-alpha.md", task("running", [], "Bravo"));
+    await move(state, $);
+    await clock.advance(2_000);
+    expect(await rowsByGroup(ui)).toEqual({
+      "Other tasks 0/1": [expect.stringMatching(/running.*Bravo$/)],
     });
     await ui.unmount();
   });
