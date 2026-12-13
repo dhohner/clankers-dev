@@ -46,6 +46,7 @@ type Options = {
   tuiMode?: TUI["mode"];
   columns?: number;
   rows?: number;
+  chat?: string;
   // Whether the theme styles text, which Pi's does not when the terminal has no colors.
   styled?: boolean;
 };
@@ -57,12 +58,13 @@ export function startPi(first: Install, options: Options) {
     tuiMode = "fullscreen",
     columns = 100,
     rows = 40,
+    chat = "chat",
     styled = true,
   } = options;
 
   let install = first;
   const terminal = new FakeTerminal(columns, rows);
-  const { tui, editor } = mountChat(terminal, tuiMode);
+  const { tui, editor } = mountChat(terminal, tuiMode, chat);
   const overlays: OverlayHandle[] = [];
   // Removes each open overlay without settling its promise, as Pi does when it replaces extensions.
   const removers = new Set<() => void>();
@@ -122,6 +124,15 @@ export function startPi(first: Install, options: Options) {
     await emit("session_start", reason);
   };
 
+  // The left button at a screen cell, counted from 0, as a terminal in SGR mouse mode reports it.
+  // Code 0 is the button itself, and 32 marks motion while it is held.
+  const mouse = (code: number, end: "M" | "m") => (col: number, row: number) =>
+    terminal.input(`\u001b[<${code};${col + 1};${row + 1}${end}`);
+
+  const press = mouse(0, "M");
+  const drag = mouse(32, "M");
+  const release = mouse(0, "m");
+
   onTestFinished(async () => {
     await emit("session_shutdown", "quit");
     tui.stop();
@@ -144,10 +155,12 @@ export function startPi(first: Install, options: Options) {
     newSession: () => replaceExtension("new", randomUUID()),
     resume: (id: string) => replaceExtension("resume", id),
     type: (data: string) => terminal.input(data),
-    // A left click at a screen cell, counted from 0, as a terminal in SGR mouse mode reports it.
+    press,
+    drag,
+    release,
     click: (col: number, row: number) => {
-      terminal.input(`\u001b[<0;${col + 1};${row + 1}M`);
-      terminal.input(`\u001b[<0;${col + 1};${row + 1}m`);
+      press(col, row);
+      release(col, row);
     },
     resize: (width: number, height = terminal.rows) => {
       terminal.columns = width;
@@ -167,7 +180,7 @@ export function startPi(first: Install, options: Options) {
 }
 
 // The chat above the editor and the footer, which fullscreen mode docks as Pi 1.7.0 does.
-function mountChat(terminal: Terminal, mode: TUI["mode"]) {
+function mountChat(terminal: Terminal, mode: TUI["mode"], text: string) {
   const tui = mode === "fullscreen" ? new TuiAltScreen(terminal) : new TuiMainScreen(terminal);
 
   const editor = new Editor(tui, {
@@ -181,7 +194,7 @@ function mountChat(terminal: Terminal, mode: TUI["mode"]) {
     },
   });
 
-  const chat = new Text("chat", 0, 0);
+  const chat = new Text(text, 0, 0);
   const footer = new Text("footer", 0, 0);
 
   for (const child of [chat, editor, footer]) tui.addChild(child);

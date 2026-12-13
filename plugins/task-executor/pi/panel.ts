@@ -30,8 +30,13 @@ const KEYS = ["↑↓ enter · esc editor · q close", "↑↓ enter · esc · q
 // A panel that opened by itself shows only from this width, so that it leaves room for the chat.
 const MIN_COLUMNS = 120;
 
-// Both of Pi's renderers have this method, which its TUI type leaves out.
-export type FocusTui = TUI & Pick<TuiAltScreen, "getFocusedComponent">;
+// Members that Pi's TUI type leaves out. Both renderers have the focus method, and only fullscreen
+// has the selection ones. `getSelectionBounds` is private there, so Pick cannot name it.
+export type PanelTui = TUI &
+  Pick<TuiAltScreen, "getFocusedComponent"> &
+  Partial<Pick<TuiAltScreen, "hasActiveSelection">> & {
+    getSelectionBounds?: () => object | undefined;
+  };
 
 // The drawn cards, which Pi asks for on every frame, the first list line of each, and how to draw
 // one of them again.
@@ -66,7 +71,7 @@ export class TaskPanel implements Component, Focusable {
   readonly #timer = setInterval(() => void this.scan(), SCAN_MS);
 
   constructor(
-    private readonly tui: FocusTui,
+    private readonly tui: PanelTui,
     private readonly theme: Theme,
     private readonly read: () => ReturnType<typeof readTaskFolder>,
     private readonly close: () => void,
@@ -82,9 +87,16 @@ export class TaskPanel implements Component, Focusable {
     if (this.isRequested) this.#takeKeyboard();
   }
 
-  // Pi asks on every render whether the panel shows at the terminal's width.
+  // Pi asks on every render whether the panel shows, which a narrow terminal or a text selection
+  // can prevent.
   isVisibleAt(columns: number): boolean {
-    return this.isRequested || columns >= MIN_COLUMNS;
+    if (!this.isRequested && columns < MIN_COLUMNS) return false;
+
+    // Pi's public check misses a selection of blank cells, so it is only the fallback for a Pi version
+    // without the private one.
+    if (this.tui.getSelectionBounds) return this.tui.getSelectionBounds() === undefined;
+
+    return !this.tui.hasActiveSelection?.();
   }
 
   // Asking for the panel shows it at any width from then on.
