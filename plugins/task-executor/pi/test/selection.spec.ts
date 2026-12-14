@@ -15,18 +15,9 @@ const rows = Array.from({ length: 30 }, (_, i) =>
   i === BLANK_ROW ? "" : `row ${i}`.padEnd(100, ".") + "underneath",
 );
 
-async function open(files: Record<string, string> = RUNNING_ALPHA) {
+async function startChat(files: Record<string, string>, columns?: number) {
   const { cwd } = await project(files);
-
-  const pi = startPi(taskProgress, {
-    cwd,
-    columns: 120,
-    styled: false,
-    chat: rows.join("\n"),
-  });
-
-  await pi.emit("session_start");
-  await eventually(() => expect(textOf(pi)).toContain("Alpha"));
+  const pi = startPi(taskProgress, { cwd, columns, styled: false, chat: rows.join("\n") });
   const { tui } = pi;
 
   if (!(tui instanceof TuiAltScreen)) throw new Error("Expected fullscreen");
@@ -34,12 +25,23 @@ async function open(files: Record<string, string> = RUNNING_ALPHA) {
   return { pi, tui };
 }
 
+async function open(files: Record<string, string> = RUNNING_ALPHA) {
+  const session = await startChat(files, 120);
+
+  await session.pi.emit("session_start");
+  await eventually(() => expect(textOf(session.pi)).toContain("Alpha"));
+
+  return session;
+}
+
+const twoGroups = {
+  ...RUNNING_ALPHA,
+  "02-beta.md": task("pending", [], "Beta"),
+  "source-map-a.md": sourceMap("First", [["01-alpha.md"]]),
+};
+
 async function focusedPanel() {
-  const session = await open({
-    ...RUNNING_ALPHA,
-    "02-beta.md": task("pending", [], "Beta"),
-    "source-map-a.md": sourceMap("First", [["01-alpha.md"]]),
-  });
+  const session = await open(twoGroups);
 
   await session.pi.command();
   expect(textOf(session.pi)).toContain("▶ First");
@@ -393,6 +395,58 @@ test.for([
     expect(pi.editor.getText()).toBe("a");
   },
 );
+
+test("/task-progress clears a drag and focuses the hidden panel", async () => {
+  const { pi, tui } = await focusedPanel();
+  selectChat(pi);
+  expect(tui.hasActiveSelection()).toBe(true);
+  expect(tui.getScreenLines().join("\n")).not.toContain("Task progress");
+  await pi.command();
+  expect(tui.hasActiveSelection()).toBe(false);
+  tui.renderNow();
+  expect(tui.getScreenLines().join("\n")).toContain("▶ First");
+  pi.type(DOWN);
+  expect(textOf(pi)).toContain("▶ Other tasks");
+});
+
+test("/task-progress clears a drag before opening the first panel", async () => {
+  const { pi, tui } = await startChat(twoGroups);
+  tui.renderNow();
+  selectChat(pi);
+  expect(tui.hasActiveSelection()).toBe(true);
+  expect(pi.overlays).toHaveLength(0);
+  await pi.command();
+  expect(tui.hasActiveSelection()).toBe(false);
+  expect(pi.overlays).toHaveLength(1);
+  tui.renderNow();
+  expect(tui.getScreenLines()[0]).toContain("Task progress");
+  await eventually(() => expect(textOf(pi)).toContain("▶ First"));
+  pi.type(DOWN);
+  expect(textOf(pi)).toContain("▶ Other tasks");
+});
+
+test("/task-progress shows a startup panel during a selection at 119 columns", async () => {
+  const { pi, tui } = await open();
+  pi.resize(119);
+  tui.renderNow();
+  selectChat(pi);
+  expect(tui.hasActiveSelection()).toBe(true);
+  expect(tui.getScreenLines()[0]).not.toContain("Task progress");
+  await pi.command();
+  tui.renderNow();
+  expect(tui.getScreenLines()[0]).toContain("Task progress");
+  expect(pi.overlays).toHaveLength(1);
+});
+
+test("/task-progress opens the panel in regular mode", async () => {
+  const { cwd } = await project(RUNNING_ALPHA);
+  const pi = startPi(taskProgress, { cwd, tuiMode: "regular", styled: false });
+  await pi.command();
+  await eventually(() => {
+    pi.tui.renderNow(true);
+    expect(stripTerminalSequences(pi.written())).toContain("▶ Other tasks");
+  });
+});
 
 test("regular mode shows groups", async () => {
   const { cwd } = await project(RUNNING_ALPHA);

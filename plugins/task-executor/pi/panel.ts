@@ -34,7 +34,7 @@ const MIN_COLUMNS = 120;
 // has the selection ones. `getSelectionBounds` is private there, so Pick cannot name it.
 export type PanelTui = TUI &
   Pick<TuiAltScreen, "getFocusedComponent"> &
-  Partial<Pick<TuiAltScreen, "hasActiveSelection">> & {
+  Partial<Pick<TuiAltScreen, "hasActiveSelection" | "resetTextSelection">> & {
     getSelectionBounds?: () => object | undefined;
   };
 
@@ -169,6 +169,10 @@ export class TaskPanel implements Component, Focusable {
   // An extension can replace the editor while the panel is open, and the handle only remembers the
   // editor from when the panel opened.
   #takeKeyboard(): void {
+    // Explicit focus supersedes the pending return that clearing the selection would trigger.
+    this.#isReturning = false;
+    this.tui.resetTextSelection?.();
+
     if (this.#handle === undefined || this.#handle.isFocused()) return;
     this.#editor = this.tui.getFocusedComponent();
     this.#focusPanel();
