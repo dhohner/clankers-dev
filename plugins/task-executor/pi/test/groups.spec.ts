@@ -7,16 +7,18 @@ import { expect, test, vi } from "vitest";
 import { sourceMap, task } from "../../tests/support/task-files.ts";
 import taskProgress from "../extension.ts";
 import { eventually } from "./support/eventually.ts";
-import { colorCallCount, holdScanClock, startPi, textOf } from "./support/pi-session.ts";
+import {
+  colorCallCount,
+  DOWN,
+  ENTER,
+  ESCAPE,
+  holdScanClock,
+  startPi,
+  textOf,
+  UP,
+} from "./support/pi-session.ts";
+import type { Pi } from "./support/pi-session.ts";
 import { project } from "./support/task-folder.ts";
-
-const DOWN = "\u001b[B";
-
-const UP = "\u001b[A";
-
-const ENTER = "\r";
-
-const ESCAPE = "\u001b";
 
 // In a terminal of 100 columns the panel starts at this column.
 const PANEL_COL = 52;
@@ -29,8 +31,6 @@ const LIST_ROWS = 19;
 
 // A column inside a group title of the panel.
 const TITLE_COL = PANEL_COL + 4;
-
-type Pi = ReturnType<typeof startPi>;
 
 // The screen row of the first line that shows `text`.
 const rowOf = (pi: Pi, text: string) => pi.screen().findIndex((line) => line.includes(text));

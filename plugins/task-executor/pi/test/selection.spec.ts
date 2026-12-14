@@ -4,14 +4,9 @@ import { expect, test } from "vitest";
 import { sourceMap, task } from "../../tests/support/task-files.ts";
 import taskProgress from "../extension.ts";
 import { eventually } from "./support/eventually.ts";
-import { startPi, textOf } from "./support/pi-session.ts";
+import { DOWN, ENTER, ESCAPE, startPi, textOf } from "./support/pi-session.ts";
+import type { Pi } from "./support/pi-session.ts";
 import { project, RUNNING_ALPHA } from "./support/task-folder.ts";
-
-const DOWN = "\u001b[B";
-
-const ENTER = "\r";
-
-const ESCAPE = "\u001b";
 
 const BLANK_ROW = 10;
 
@@ -39,8 +34,33 @@ async function open(files: Record<string, string> = RUNNING_ALPHA) {
   return { pi, tui };
 }
 
+async function focusedPanel() {
+  const session = await open({
+    ...RUNNING_ALPHA,
+    "02-beta.md": task("pending", [], "Beta"),
+    "source-map-a.md": sourceMap("First", [["01-alpha.md"]]),
+  });
+
+  await session.pi.command();
+  expect(textOf(session.pi)).toContain("▶ First");
+
+  return session;
+}
+
+function selectChat(pi: Pi) {
+  pi.press(0, 0);
+  pi.drag(4, 0);
+  pi.release(4, 0);
+  pi.tui.renderNow();
+}
+
+function clearSelection(pi: Pi) {
+  pi.click(10, 5);
+  pi.tui.renderNow();
+}
+
 // The text that Pi copied to the clipboard since the last frame that the test drew.
-function copied(pi: ReturnType<typeof startPi>) {
+function copied(pi: Pi) {
   const encoded = pi.written().split("\u001b]52;c;")[1]?.split("\u0007")[0];
 
   return encoded && Buffer.from(encoded, "base64").toString();
@@ -106,13 +126,7 @@ test("a drag from a group title copies only the chat and leaves the group open",
 });
 
 test("a chat click restores the selected group and the user's open groups at 119 columns", async () => {
-  const { pi } = await open({
-    ...RUNNING_ALPHA,
-    "02-beta.md": task("pending", [], "Beta"),
-    "source-map-a.md": sourceMap("First", [["01-alpha.md"]]),
-  });
-
-  await pi.command();
+  const { pi } = await focusedPanel();
   pi.resize(119);
   pi.screen();
   pi.type(ENTER);
@@ -143,6 +157,242 @@ test("a startup panel stays hidden at 119 columns after a click and returns at 1
   pi.resize(120);
   expect(pi.screen()[2]).toContain("Other tasks ▾");
 });
+
+test("typing during a selection goes to the editor and Down after a click moves the panel", async () => {
+  const { pi } = await focusedPanel();
+  selectChat(pi);
+  expect(pi.editor.focused).toBe(true);
+  pi.type("a");
+  expect(pi.editor.getText()).toBe("a");
+  clearSelection(pi);
+  pi.type(DOWN);
+  expect(textOf(pi)).toContain("▶ Other tasks");
+});
+
+test("focusing the editor again during a selection still lets the panel take the keyboard back", async () => {
+  const { pi, tui } = await focusedPanel();
+  selectChat(pi);
+  pi.type("a");
+  tui.setFocus(pi.editor);
+  pi.type("b");
+  expect(pi.editor.getText()).toBe("ab");
+  clearSelection(pi);
+  pi.type(DOWN);
+  expect(textOf(pi)).toContain("▶ Other tasks");
+});
+
+test("a selection leaves Pi's focus method in place", async () => {
+  const { pi, tui } = await focusedPanel();
+  const { setFocus } = tui;
+  selectChat(pi);
+  expect(tui.setFocus).toBe(setFocus);
+  clearSelection(pi);
+  expect(tui.setFocus).toBe(setFocus);
+  expect(Object.hasOwn(tui, "setFocus")).toBe(false);
+});
+
+// A component that reads keys, as an extension mounts in place of the editor.
+function keyReader() {
+  const keys: string[] = [];
+
+  const component = {
+    render: () => ["Settings"],
+    invalidate: () => {},
+    handleInput: (data: string) => void keys.push(data),
+  };
+
+  return { component, keys };
+}
+
+test.for([
+  { when: "with a key and a frame", key: "a", clear: clearSelection },
+  { when: "with a click and no frame", key: "", clear: (pi: Pi) => pi.click(10, 5) },
+  {
+    when: "without a frame or a click",
+    key: "",
+    clear: (_pi: Pi, tui: TuiAltScreen) => tui.resetTextSelection(),
+  },
+])(
+  "a component focused through an earlier bound method keeps the keyboard $when",
+  async ({ key, clear }) => {
+    const { pi, tui } = await focusedPanel();
+    const focus = tui.setFocus.bind(tui);
+    const { component, keys } = keyReader();
+    selectChat(pi);
+    focus(component);
+
+    if (key) pi.type(key);
+    clear(pi, tui);
+    pi.type("b");
+    expect(keys.join("")).toBe(key + "b");
+    expect(textOf(pi)).toContain("Task progress");
+    pi.type("c");
+    expect(keys.join("")).toBe(key + "bc");
+  },
+);
+
+test.for(["component", "dialog"])(
+  "the panel shows again without further input when a %s has the keyboard",
+  async (kind) => {
+    const { pi, tui } = await focusedPanel();
+    selectChat(pi);
+
+    if (kind === "dialog") showDialog(tui);
+    else tui.setFocus(keyReader().component);
+    tui.resetTextSelection();
+    tui.renderNow();
+    await eventually(() => expect(tui.getScreenLines().join("\n")).toContain("Other tasks"));
+  },
+);
+
+test.for(["component", "dialog", "nothing", "dialog, then component"])(
+  "%s focused and left through an earlier bound method cancels panel focus",
+  async (kind) => {
+    const { pi, tui } = await focusedPanel();
+    const focus = tui.setFocus.bind(tui);
+    selectChat(pi);
+    const dialog = kind.startsWith("dialog") ? showDialog(tui).dialog : undefined;
+
+    if (kind.endsWith("component")) focus(keyReader().component);
+
+    if (kind === "nothing") focus(null);
+    dialog?.hide();
+    focus(pi.editor);
+    clearSelection(pi);
+    pi.type("a");
+    expect(pi.editor.getText()).toBe("a");
+  },
+);
+
+test("the panel takes the keyboard back even without typing during the selection", async () => {
+  const { pi } = await focusedPanel();
+  selectChat(pi);
+  pi.click(10, 5);
+  expect(textOf(pi)).toContain("▶ First");
+});
+
+function showDialog(tui: TuiAltScreen) {
+  const keys: string[] = [];
+
+  const dialog = tui.showOverlay({
+    render: () => ["Dialog"],
+    invalidate: () => {},
+    handleInput: (data) => void keys.push(data),
+  });
+
+  return { dialog, keys };
+}
+
+test("a dialog keeps the keyboard when the selection clears", async () => {
+  const { pi, tui } = await focusedPanel();
+  selectChat(pi);
+  const { keys } = showDialog(tui);
+  pi.type("a");
+  pi.click(10, 5);
+  expect(textOf(pi)).toContain("Task progress");
+  pi.type("b");
+  expect(keys).toEqual(["a", "b"]);
+});
+
+test.for(["", "a"])(
+  "closing a dialog during selection leaves keys with the editor after typing %j",
+  async (before) => {
+    const { pi, tui } = await focusedPanel();
+    selectChat(pi);
+
+    if (before) pi.type(before);
+    const { dialog } = showDialog(tui);
+    tui.renderNow();
+    dialog.hide();
+    pi.type("b");
+    expect(pi.editor.getText()).toBe(before + "b");
+    clearSelection(pi);
+    pi.type("c");
+    expect(pi.editor.getText()).toBe(before + "bc");
+  },
+);
+
+test("a dialog can receive input and close between frames without restoring panel focus", async () => {
+  const { pi, tui } = await focusedPanel();
+  selectChat(pi);
+  const { dialog, keys } = showDialog(tui);
+  pi.type("x");
+  expect(keys).toEqual(["x"]);
+  dialog.hide();
+  clearSelection(pi);
+  pi.type("b");
+  expect(pi.editor.getText()).toBe("b");
+});
+
+test("after Escape a selection and chat click leave keys with the editor", async () => {
+  const { pi } = await focusedPanel();
+  pi.type(ESCAPE);
+  selectChat(pi);
+  clearSelection(pi);
+  pi.type("a");
+  expect(pi.editor.getText()).toBe("a");
+});
+
+test("a forced redraw during selection leaves the keyboard with the editor", async () => {
+  const { pi, tui } = await focusedPanel();
+  selectChat(pi);
+  tui.renderNow(true);
+  expect(pi.editor.focused).toBe(true);
+  pi.type("a");
+  expect(pi.editor.getText()).toBe("a");
+});
+
+test.for(["dialog", "component"])(
+  "a %s that takes and returns focus between frames cancels panel focus",
+  async (kind) => {
+    const { pi, tui } = await focusedPanel();
+    selectChat(pi);
+
+    if (kind === "dialog") showDialog(tui).dialog.hide();
+    else {
+      tui.setFocus(new Text("Settings", 0, 0));
+      tui.setFocus(pi.editor);
+    }
+
+    clearSelection(pi);
+    pi.type("a");
+    expect(pi.editor.getText()).toBe("a");
+  },
+);
+
+test("typing before the first hidden frame still lets the panel take the keyboard back", async () => {
+  const { pi, tui } = await focusedPanel();
+  pi.press(0, 0);
+  pi.drag(4, 0);
+  pi.release(4, 0);
+  pi.type("a");
+  expect(pi.editor.getText()).toBe("a");
+  tui.renderNow();
+  pi.click(10, 5);
+  expect(textOf(pi)).toContain("▶ First");
+});
+
+test.for([
+  { when: "before clearing", steps: ["select", "close", "clear"] },
+  { when: "after clearing", steps: ["select", "clear", "close"] },
+  { when: "without selecting", steps: ["close"] },
+] as const)(
+  "closing a dialog opened over the focused panel $when leaves keys with the editor",
+  async ({ steps }) => {
+    const { pi, tui } = await focusedPanel();
+    const { dialog } = showDialog(tui);
+
+    const run = {
+      select: () => selectChat(pi),
+      clear: () => clearSelection(pi),
+      close: () => dialog.hide(),
+    };
+
+    for (const step of steps) run[step]();
+    pi.type("a");
+    expect(pi.editor.getText()).toBe("a");
+  },
+);
 
 test("regular mode shows groups", async () => {
   const { cwd } = await project(RUNNING_ALPHA);

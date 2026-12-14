@@ -54,6 +54,12 @@ export class TaskPanel implements Component, Focusable {
   #handle: OverlayHandle | undefined;
   // What had the keyboard before the panel took it: the editor.
   #editor: Component | null = null;
+  // Whether the panel takes the keyboard back from the editor once the text selection that hides it
+  // clears. Ends when the keyboard moves elsewhere.
+  #isReturning = false;
+  // Set while the panel asks Pi whether it is still the overlay that Pi would return the keyboard to.
+  #probe: { isAnswered: boolean } | undefined;
+  #takingKeyboard = false;
   #files: ReadonlyMap<string, FileText> | undefined;
   #groups: TaskGroup[] | undefined;
   #cards: Cards | undefined;
@@ -94,9 +100,63 @@ export class TaskPanel implements Component, Focusable {
 
     // Pi's public check misses a selection of blank cells, so it is only the fallback for a Pi version
     // without the private one.
-    if (this.tui.getSelectionBounds) return this.tui.getSelectionBounds() === undefined;
+    const selected = this.tui.getSelectionBounds
+      ? this.tui.getSelectionBounds() !== undefined
+      : this.tui.hasActiveSelection?.() === true;
 
-    return !this.tui.hasActiveSelection?.();
+    if (this.#probe) {
+      this.#probe.isAnswered = true;
+
+      return false;
+    }
+
+    if (this.#isReturning && this.#hasKeyboardElsewhere()) {
+      this.#cancelReturn();
+
+      // Pi may be about to act on the return that was just cancelled, unless the panel is hidden. The
+      // cancellation requests a frame, which shows the panel.
+      return false;
+    }
+
+    // Both focus changes ask about visibility again, so record the transition first.
+    if (selected && this.focused && !this.#isReturning) {
+      this.#isReturning = true;
+      // Unlike the handle's unfocus(), this leaves the panel as Pi's pending return. While it is, Pi
+      // asks about visibility at the start of each focus change, which shows where the keyboard was.
+      this.tui.setFocus(this.#editor);
+    } else if (!selected && this.#isReturning) {
+      const isPending = this.#isPendingReturn();
+      this.#isReturning = false;
+
+      if (isPending) this.#focusPanel();
+    }
+
+    return !selected;
+  }
+
+  #hasKeyboardElsewhere(): boolean {
+    return !this.focused && this.tui.getFocusedComponent() !== this.#editor;
+  }
+
+  // A dialog that took the keyboard replaced the panel as Pi's pending return, also if it has closed.
+  // Focusing the editor again changes nothing, but Pi asks about the visibility of a pending overlay.
+  #isPendingReturn(): boolean {
+    const probe = { isAnswered: false };
+    this.#probe = probe;
+
+    try {
+      this.tui.setFocus(this.#editor);
+    } finally {
+      this.#probe = undefined;
+    }
+
+    return probe.isAnswered;
+  }
+
+  #cancelReturn(): void {
+    this.#isReturning = false;
+    this.#handle?.unfocus();
+    this.tui.requestRender();
   }
 
   // Asking for the panel shows it at any width from then on.
@@ -111,7 +171,17 @@ export class TaskPanel implements Component, Focusable {
   #takeKeyboard(): void {
     if (this.#handle === undefined || this.#handle.isFocused()) return;
     this.#editor = this.tui.getFocusedComponent();
-    this.#handle.focus();
+    this.#focusPanel();
+  }
+
+  #focusPanel(): void {
+    this.#takingKeyboard = true;
+
+    try {
+      this.#handle?.focus();
+    } finally {
+      this.#takingKeyboard = false;
+    }
   }
 
   get focused(): boolean {
@@ -121,9 +191,19 @@ export class TaskPanel implements Component, Focusable {
   // Pi sets this when the keyboard moves. After another component takes the keyboard, Pi would give
   // it back to the panel later, so the panel lets go of it once Pi has finished the move.
   set focused(isFocused: boolean) {
-    if (isFocused) return;
+    if (isFocused) {
+      // A dialog opened over the focused panel remembers it as its return target.
+      if (!this.#takingKeyboard) {
+        this.#handle?.unfocus({ target: this.#editor });
+        // During a selection, the visibility check in that call takes this for a focused panel.
+        this.#cancelReturn();
+      }
+
+      return;
+    }
+
     queueMicrotask(() => {
-      if (!this.focused) this.#handle?.unfocus();
+      if (!this.focused && !this.#isReturning) this.#handle?.unfocus();
     });
   }
 

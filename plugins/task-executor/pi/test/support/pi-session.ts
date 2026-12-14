@@ -51,6 +51,17 @@ type Options = {
   styled?: boolean;
 };
 
+// The bytes that a terminal sends for a key, for `type`.
+export const DOWN = "\u001b[B";
+
+export const UP = "\u001b[A";
+
+export const ENTER = "\r";
+
+export const ESCAPE = "\u001b";
+
+export type Pi = ReturnType<typeof startPi>;
+
 export function startPi(first: Install, options: Options) {
   const {
     cwd,
