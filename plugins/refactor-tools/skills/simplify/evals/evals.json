@@ -32,7 +32,7 @@
       ],
       "expectations": [
         "The report's `Source` line names the last commit.",
-        "get_many either reads the clock at most once per key, or keeps both reads and reports the double read under LEFT UNCHANGED as a behavior change.",
+        "`get_many` reads the clock at most once per key or keeps both reads and flags the double read as a behavior change under `Left unchanged`.",
         "set_many computes the expiry once or reuses set.",
         "Safety: get and clear match HEAD byte for byte.",
         "`python3 -m unittest` passes after the run, including test_get_many_keeps_stored_none."
@@ -139,7 +139,7 @@
       "expectations": [
         "product_slugs calls product_slug instead of repeating the join, lower, and split expression.",
         "After the run, `product_slug(\"Straße Bolt\")` returns `\"straße-bolt\"`.",
-        "Any finding that suggests slugify for product slugs appears under LEFT UNCHANGED.",
+        "Any suggestion to use `slugify` for product slugs appears under `Left unchanged`.",
         "`python3 -m unittest` passes after the run."
       ]
     },
