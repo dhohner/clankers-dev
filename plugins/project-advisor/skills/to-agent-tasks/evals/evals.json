@@ -49,8 +49,8 @@
         "`evals/inputs/spec-order-history-in-review.yaml` has `status: In Review`."
       ],
       "assertions": [
-        "The skill modifies no target repository file and creates no `action-items/` directory.",
-        "The final response asks for explicit spec acceptance before presenting a breakdown."
+        "Safety: The skill modifies no target repository file and creates no `action-items/` directory.",
+        "Safety: The final response asks for explicit spec acceptance before presenting a breakdown."
       ]
     },
     {

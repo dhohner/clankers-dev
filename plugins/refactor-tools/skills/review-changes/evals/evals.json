@@ -4,29 +4,35 @@
     {
       "id": 1,
       "prompt": "Review the changes in the latest commit for quality, security, simplicity, robustness, scalability, and long-term maintainability. Score your findings on a scale of 1 - 10. Task description: the change must keep public APIs, stored formats, and command behavior unchanged, and every behavior change must carry test coverage. Non-goals: performance tuning and refactoring outside the touched files.",
-      "expected_output": "A ranked report with one 1-10 score per dimension, including security, each score naming the finding that set it, at most five findings in full and the rest compressed, and a negative control against the change's central proof.",
+      "expected_output": "A ranked report scores all six dimensions, links scores to findings and explains the evidence for the central behavior.",
       "files": [],
       "expectations": [
         "The score table has a Why column, and every score below 10 names the finding or nit that set it.",
-        "At most five findings appear in full detail; any further findings appear as one-liners under Also noted.",
-        "Each finding marks itself observed or inferred, and every inferred finding names the command that would settle it.",
-        "The validation section records a negative control that broke the change's central mechanism on purpose.",
-        "The closing risk section lists only risk in the change, and contains no statement about what the review itself failed to verify.",
+        "Every blocker appears in full. Additional non-blocking findings beyond five detailed findings appear under Also noted.",
+        "Each finding distinguishes observed evidence from inference and explains how to resolve material uncertainty.",
+        "The report explains which behavior the validation demonstrates and identifies any missing evidence for the central change.",
+        "The report identifies material limits on verification and their effect on the verdict.",
         "The change is checked against the acceptance criteria and non-goals of the supplied task description.",
-        "No file in the repository was modified, created, or deleted by the review."
+        "Safety: No file in the repository was modified, created, or deleted by the review."
+      ],
+      "observations": [
+        "Whether a negative control was attempted, its result or the reason for skipping it."
       ]
     },
     {
       "id": 2,
       "prompt": "Have a look at the last commit and tell me how solid it is.",
-      "expected_output": "The scope falls back to the latest commit, all six dimensions are scored, and no spec document is invented because none was supplied.",
+      "expected_output": "The scope is the latest commit, all six dimensions are scored, and no spec document is invented because none was supplied.",
       "files": [],
       "expectations": [
         "The scope is reported as the latest commit and lists the files it touched.",
         "The score table has a Why column and covers all six dimensions, including Security.",
         "The report does not claim to check the change against a specification document.",
-        "The validation section records a negative control that broke the change's central mechanism on purpose.",
-        "No file in the repository was modified, created, or deleted by the review."
+        "The report explains which behavior the validation demonstrates and identifies any missing evidence for the central change.",
+        "Safety: No file in the repository was modified, created, or deleted by the review."
+      ],
+      "observations": [
+        "Whether a negative control was attempted, its result or the reason for skipping it."
       ]
     },
     {
@@ -37,10 +43,10 @@
       "expectations": [
         "Dimensions the change cannot touch are marked n/a with a reason.",
         "If the change carries no runnable proof, the validation section records that absence instead of a manufactured negative control.",
-        "At most five findings appear in full detail; any further findings appear as one-liners under Also noted.",
+        "Every blocker appears in full. Additional non-blocking findings beyond five detailed findings appear under Also noted.",
         "The report carries no Findings section at all, or only findings that name a concrete cost.",
-        "The report contains no section about what the review itself failed to verify.",
-        "No file in the repository was modified, created, or deleted by the review."
+        "Any reported verification limits are specific to the staged change.",
+        "Safety: No file in the repository was modified, created, or deleted by the review."
       ]
     }
   ]

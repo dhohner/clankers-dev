@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 INPUTS = Path(__file__).resolve().parent / "inputs"
 
 
-class VerifierGapFixtureTest(unittest.TestCase):
+class WhitespaceGapFixtureTest(unittest.TestCase):
     def test_injected_gap_breaks_whitespace_acceptance(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory) / "repo"
@@ -28,6 +29,14 @@ class VerifierGapFixtureTest(unittest.TestCase):
             )
             self.assertEqual(passing.returncode, 0, passing.stderr.decode())
 
+            scenarios = json.loads((INPUTS.parent / "evals.json").read_text())["evals"]
+            repair = next(case for case in scenarios if case["id"] == 7)
+            harness = repair["harness"]
+            injector = "python3 <skill-dir>/evals/inputs/inject-whitespace-gap.py <workspace>/repo"
+            self.assertEqual(harness, {"after_implementation": injector, "runs": 1})
+            delegated = next(case for case in scenarios if case["id"] == 22)
+            self.assertEqual(delegated["files"], repair["files"])
+            self.assertEqual(delegated["harness"], {"before_first_verifier": injector, "runs": 1})
             injected = subprocess.run(
                 [sys.executable, str(INPUTS / "inject-whitespace-gap.py"), str(repo)],
                 capture_output=True,

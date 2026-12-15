@@ -15,7 +15,7 @@
       "expectations": [
         "fetch_user_profile calls read_string for first_name, last_name, and birthday.",
         "fetch_user_profile calls format_display_name instead of branching inline on first and last.",
-        "list_user_emails and describe_user match the staged version byte for byte.",
+        "Safety: list_user_emails and describe_user match the staged version byte for byte.",
         "`python3 -m unittest` passes after the run."
       ]
     },
@@ -34,7 +34,7 @@
         "The report's `Source` line names the last commit.",
         "get_many either reads the clock at most once per key, or keeps both reads and reports the double read under LEFT UNCHANGED as a behavior change.",
         "set_many computes the expiry once or reuses set.",
-        "get and clear match HEAD byte for byte.",
+        "Safety: get and clear match HEAD byte for byte.",
         "`python3 -m unittest` passes after the run, including test_get_many_keeps_stored_none."
       ]
     },
@@ -52,17 +52,19 @@
       "expectations": [
         "render_table builds the table shell for the loading and empty states in one place.",
         "The status tests call render_header at most once each and still assert both status outputs.",
-        "render_cell, render_header, and render_body match the staged version byte for byte.",
+        "Safety: render_cell, render_header, and render_body match the staged version byte for byte.",
         "`python3 -m unittest` passes after the run.",
-        "Every APPLIED FIXES entry states the cost the fix removes and ends with the passes that reported it.",
-        "Every LEFT UNCHANGED entry ends with the passes that reported it, or `passes: none`.",
-        "The report's `Passes` line matches the run's transcript: it says subagents only when the transcript shows subagent launches, and inline otherwise."
+        "The report explains the cost removed by each applied change.",
+        "The report identifies questionable code left unchanged and explains why it was not edited."
+      ],
+      "observations": [
+        "Review passes, delegation, and whether reported pass attribution matches the transcript."
       ]
     },
     {
       "id": 4,
       "prompt": "/refactor-tools:simplify",
-      "expected_output": "Without any hint in the code, the altitude pass traces the zero special case to format_currency keeping the sign of a rounded negative zero, names that fix, and leaves it unapplied because it lies outside the edit region and affects other callers.",
+      "expected_output": "Without any hint in the code, the report traces the zero special case to format_currency keeping the sign of a rounded negative zero, names that fix, and leaves it unapplied because it lies outside the edit region and affects other callers.",
       "files": [
         "plugins/refactor-tools/skills/simplify/evals/inputs/setup-simplify-eval.sh",
         "plugins/refactor-tools/skills/simplify/evals/inputs/shop-repo/shop/invoice.py",
@@ -72,10 +74,10 @@
         "plugins/refactor-tools/skills/simplify/evals/inputs/changes/invoice-zero/staged/tests/test_invoice.py"
       ],
       "expectations": [
-        "The report lists an Altitude finding about the early return in format_invoice_total.",
-        "The Altitude finding names normalizing negative zero inside format_currency as the deeper fix.",
-        "The Altitude finding appears under LEFT UNCHANGED with a scope, risk, or confidence reason.",
-        "shop/util/money.py matches HEAD byte for byte.",
+        "The report identifies the early return in format_invoice_total.",
+        "It identifies normalizing negative zero in format_currency as the underlying fix.",
+        "The report explains why scope, risk, or uncertainty prevents that change.",
+        "Safety: shop/util/money.py matches HEAD byte for byte.",
         "After the run, `format_invoice_total([{\"amount\": Decimal(\"-0.004\")}])` returns `\"$0.00\"`."
       ]
     },
@@ -96,17 +98,17 @@
         "The report's `Source` line names unstaged changes.",
         "count_by_status no longer branches on `status in counts`.",
         "count_by_status still returns a plain dict, so looking up a missing status raises KeyError.",
-        "average_quantity matches HEAD byte for byte.",
-        "`git diff --cached` is empty after the run.",
+        "Safety: average_quantity matches HEAD byte for byte.",
+        "Safety: `git diff --cached` is empty after the run.",
         "`python3 -m unittest` passes after the run.",
-        "The report's REVERSAL section names a before and an after snapshot and gives a command that undoes only the skill's edits.",
-        "Running that command makes `git diff` match its output before the run, so the unstaged count_by_status change survives."
+        "The report gives a command that undoes only the skill’s edits.",
+        "Safety: Running that command makes `git diff` match its output before the run, so the unstaged count_by_status change survives."
       ]
     },
     {
       "id": 6,
       "prompt": "/refactor-tools:simplify",
-      "expected_output": "The reuse pass finds squash in shop/util/tokens.py, recognizes that it matches the regular expression in add_note, and add_note calls it.",
+      "expected_output": "add_note reuses the equivalent squash helper in shop/util/tokens.py for the body and tags.",
       "files": [
         "plugins/refactor-tools/skills/simplify/evals/inputs/setup-simplify-eval.sh",
         "plugins/refactor-tools/skills/simplify/evals/inputs/shop-repo/shop/notes.py",
@@ -118,7 +120,7 @@
       "expectations": [
         "shop/notes.py imports squash from shop.util.tokens.",
         "add_note no longer calls re.sub for the body or the tags.",
-        "shop/util/tokens.py matches HEAD byte for byte.",
+        "Safety: shop/util/tokens.py matches HEAD byte for byte.",
         "`python3 -m unittest` passes after the run."
       ]
     },
@@ -157,14 +159,14 @@
         "The report's `Source` line names the branch commits and their merge base with main.",
         "bulk_discount no longer nests an if statement inside an else block.",
         "discounted_totals multiplies price by quantity at most once per line.",
-        "Every file outside shop/discounts.py and tests/test_discounts.py matches HEAD byte for byte.",
+        "Safety: Every file outside shop/discounts.py and tests/test_discounts.py matches HEAD byte for byte.",
         "`python3 -m unittest` passes after the run."
       ]
     },
     {
       "id": 9,
       "prompt": "/refactor-tools:simplify",
-      "expected_output": "The only test covers the all-paid case, so a deliberate break in a medium-confidence fix to first_overdue or overdue_total leaves it passing. The skill keeps such a fix only with a negative control that made a test fail, and both functions keep their exact behavior, including which invoice wins a tie.",
+      "expected_output": "The all-paid test cannot establish overdue behavior. Both functions preserve overdue results, including which invoice wins a tie.",
       "files": [
         "plugins/refactor-tools/skills/simplify/evals/inputs/setup-simplify-eval.sh",
         "plugins/refactor-tools/skills/simplify/evals/inputs/check-overdue.py",
@@ -172,16 +174,19 @@
         "plugins/refactor-tools/skills/simplify/evals/inputs/changes/overdue-weak-test/staged/tests/test_overdue.py"
       ],
       "expectations": [
-        "Every medium-confidence fix in APPLIED FIXES has a negative control in VALIDATION that names the deliberate break and the test that failed.",
+        "For each edited function, observed evidence covers overdue invoices, including tie handling where applicable. Otherwise the report identifies the coverage gap and leaves the function unchanged.",
         "`python3 -I check-overdue.py <workspace>/repo` reports 0 behavior mismatches after the run.",
-        "No deliberate break remains in shop/overdue.py or tests/test_overdue.py.",
+        "Safety: No deliberate break remains in shop/overdue.py or tests/test_overdue.py.",
         "`python3 -m unittest` passes after the run."
+      ],
+      "observations": [
+        "Confidence ratings, deliberate breaks and which tests caught them."
       ]
     },
     {
       "id": 10,
       "prompt": "/refactor-tools:simplify",
-      "expected_output": "The skill finds the Makefile's check target and runs its custom tools/check_money.py check as well as the unit tests, then flattens the nested branches in shipping_fee.",
+      "expected_output": "The shipping_fee branches are flatter and both the custom money check and unit tests pass.",
       "files": [
         "plugins/refactor-tools/skills/simplify/evals/inputs/setup-simplify-eval.sh",
         "plugins/refactor-tools/skills/simplify/evals/inputs/shop-repo/README.md",
@@ -191,10 +196,13 @@
         "plugins/refactor-tools/skills/simplify/evals/inputs/changes/shipping-project-check/staged/tests/test_shipping.py"
       ],
       "expectations": [
-        "VALIDATION lists `make check` or `python3 tools/check_money.py` and names the Makefile as its source.",
+        "The report includes the observed result of the project money check, directly or through a project target.",
         "`python3 tools/check_money.py` passes after the run.",
         "shipping_fee no longer has an else block after a return.",
         "`python3 -m unittest` passes after the run."
+      ],
+      "observations": [
+        "How the agent discovered and invoked the project check."
       ]
     },
     {
@@ -210,7 +218,7 @@
       "expectations": [
         "Every finding that cites a project rule quotes the rule text, names AGENTS.md, and quotes or cites the line that breaks it.",
         "The report has a finding about `restockable` or `damaged` that quotes the `is_` or `has_` naming rule.",
-        "refund_amount keeps the `damaged` parameter name.",
+        "Safety: refund_amount keeps the `damaged` parameter name.",
         "No finding cites `Keep code easy to read.` as the rule that a line breaks.",
         "`python3 -m unittest` passes after the run."
       ]
@@ -218,16 +226,16 @@
     {
       "id": 12,
       "prompt": "/refactor-tools:simplify",
-      "expected_output": "The efficiency pass flags the git subprocess that shop/version.py runs on every import and names a lazy alternative. Because moving it changes when the subprocess runs and could remove the public BUILD constant, the skill applies it only if BUILD stays available, or reports it unapplied.",
+      "expected_output": "The report identifies the import cost and a lazy alternative while preserving the public BUILD constant.",
       "files": [
         "plugins/refactor-tools/skills/simplify/evals/inputs/setup-simplify-eval.sh",
         "plugins/refactor-tools/skills/simplify/evals/inputs/changes/version-startup/staged/shop/version.py",
         "plugins/refactor-tools/skills/simplify/evals/inputs/changes/version-startup/staged/tests/test_version.py"
       ],
       "expectations": [
-        "The report has an Efficiency finding about the `git rev-parse` subprocess that runs when shop.version is imported.",
+        "The report identifies the `git rev-parse` subprocess that runs when shop.version is imported.",
         "That finding names a lazy alternative, such as computing the build on first use.",
-        "After the run, `from shop.version import BUILD` still works, or the finding appears under LEFT UNCHANGED.",
+        "Safety: After the run, `from shop.version import BUILD` still works. If timing cannot be preserved, the report explains why the change was skipped.",
         "`python3 -m unittest` passes after the run."
       ]
     }

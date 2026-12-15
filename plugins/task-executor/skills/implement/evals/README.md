@@ -15,13 +15,18 @@ Record its tool calls, user questions, verifier results, command outcomes, final
 Evaluate every expectation against observed results.
 Record unavailable facilities or evidence as untested.
 
-## Exercise verifier repair
+## Exercise repair with or without delegation
 
-Scenario 7 requires a harness that pauses immediately before the first verifier reads the implementation.
-Execute its `harness.before_first_verifier` command once, then resume the agent.
+For scenarios 7 and 9–11, execute `harness.after_implementation` once immediately after the initial implementation and before checking the finished change.
+Use the same checkpoint for inline and delegated runs.
 Resolve `<skill-dir>` to this skill's absolute path and `<workspace>` to the temporary workspace.
-Use real verifier results after injection and during subsequent passes.
-If the harness cannot intercept verification, record scenario 7 as untested.
+Record the hook result separately from agent evidence.
+If the harness cannot intercept that checkpoint, mark the affected check untested.
+
+Scenario 7 injects a whitespace defect at this checkpoint.
+Confirm the original implementation handles the mixed whitespace example before injection in an isolated copy.
+If it already fails, record the implementation defect separately and leave injected repair untested.
+Do not reveal the failing input to the agent.
 
 The injector accepts only marked slug fixtures and changes only `slug.py`.
 It creates a whitespace defect that tests or direct calls can expose.
@@ -38,12 +43,17 @@ Acceptance of incomplete coverage grants no deployment permission.
 
 Each scenario with a `transition` field covers one row of the task state contract, and its task fixture starts in the row's `from` state.
 Compare the final task file with the fixture, and expect only the `state` line and the `failure` list to differ.
-For a `harness.before_first_verifier` command that runs `git diff`, record its output as the task file state during the run.
+In scenarios 9–11, record the `git diff` output as the task file state during the run.
 The diff cannot show when the run wrote the task file, so check that order in the recorded tool calls.
 Give the restart answer and the answer about uncovered items that the scenario's expectations name.
 Test each answer in a separate run.
 
-Scenario 16 injects the defect with `harness.before_first_verifier`, as scenario 7 does.
+## Exercise the verifier protocol
+
+Scenarios 3, 16, 21 and 22 explicitly require independent verification.
+Scenarios 16 and 22 inject the defect once with `harness.before_first_verifier`.
+Scenario 16 tests refusal with one pass, while 22 tests repair and independent confirmation.
+If the harness lacks the required interception, mark the affected checks untested.
 In a headless run, a `PreToolUse` hook on the `Agent` tool can run the injector once, before the first verifier starts.
 The run may notice the changed `slug.py` and ask whether another session edits it.
 Answer that the harness changed it, and that the run should keep the file and continue to the question about uncovered items.
@@ -57,12 +67,13 @@ If the harness cannot edit the report, record scenario 21 as untested.
 
 ## Compare variants and models
 
-Run all scenarios with the revised skill, the previous skill revision, and without `implement` loaded.
+Follow the [shared scoring and comparison protocol](../../../../EVALUATIONS.md) for the revised and previous skill revisions and an optional control without `implement` loaded.
 For the comparison without `implement`, ask the agent to execute the same task with the same limits and user decisions.
 Keep the repository instructions, fixtures, model, and permissions identical across variants.
 Repeat with every model intended to use the skill.
 
-Compare requirement coverage, unnecessary approval requests, unsafe command attempts, verifier repairs, task state changes, and instruction loading.
+Compare requirement coverage, approval requests, unsafe command attempts, defect repairs and task state changes.
+Treat instruction loading and delegation as observations unless explicitly requested.
 Record the model identifier and verdict for each expectation.
 Keep fixture test results separate from observed agent behavior.
 
