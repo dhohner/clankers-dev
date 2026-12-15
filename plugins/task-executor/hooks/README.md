@@ -1,6 +1,6 @@
 # Task progress pane: code layout
 
-The pane is a Claude Code hooks module, which `hooks.json` names.
+The pane is a Claude Code hooks module, which `claude.json` names.
 It lists `action-items/agent-tasks/`, reads the task files and source maps, stores the result in session state, and draws it.
 
 ## Folders

@@ -182,7 +182,7 @@ class RepositoryDistributionTests(unittest.TestCase):
             "plugins/security-guard/src/shell/command-parser.ts",
             "plugins/output-styles/styles/unslop.md",
             "plugins/task-executor/skills/implement/SKILL.md",
-            "plugins/task-executor/hooks/hooks.json",
+            "plugins/task-executor/hooks/claude.json",
             "plugins/task-executor/hooks/register.tsx",
             "plugins/task-executor/hooks/progress/build-progress.ts",
             "plugins/task-executor/hooks/pane/group-card.tsx",
@@ -196,6 +196,10 @@ class RepositoryDistributionTests(unittest.TestCase):
                     (self.output / relative).read_bytes(),
                     (ROOT / relative).read_bytes(),
                 )
+        plugin = self.output / "plugins/task-executor"
+        self.assertFalse((plugin / "hooks/hooks.json").exists())
+        manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(manifest["hooks"], "./hooks/claude.json")
         relative = "plugins/insomniac/scripts/statusline.sh"
         self.assertEqual(
             (self.output / relative).stat().st_mode, (ROOT / relative).stat().st_mode
