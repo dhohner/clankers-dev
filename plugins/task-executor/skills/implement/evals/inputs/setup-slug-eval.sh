@@ -7,7 +7,7 @@
 # ```sh
 # setup-slug-eval.sh <workspace> <task> [--worktree]
 # ```
-# `<task>` names the `tasks/` entry in the eval's `files`, without `.md`, such as `spaces-blocked`.
+# `<task>` names the `tasks/` entry in the eval's `files`, without `.md`, such as `spaces-blocked-running`.
 # When the eval prompt names `<workspace>/worktree`, pass `--worktree` and start the run there.
 # Otherwise, start in `<workspace>/repo`.
 set -eu
@@ -34,7 +34,7 @@ for target in "$workspace/repo" "$workspace/worktree"; do
   fi
 done
 
-# The fixture family before the first hyphen, such as `spaces` in `spaces-blocked`, names the task file in the eval prompts.
+# The fixture family before the first hyphen, such as `spaces` in `spaces-blocked-running`, names the task file in the eval prompts.
 name=01-slugify-${task%%-*}.md
 
 mkdir -p "$workspace"

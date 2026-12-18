@@ -30,11 +30,11 @@ class WhitespaceGapFixtureTest(unittest.TestCase):
             self.assertEqual(passing.returncode, 0, passing.stderr.decode())
 
             scenarios = json.loads((INPUTS.parent / "evals.json").read_text())["evals"]
-            repair = next(case for case in scenarios if case["id"] == 7)
+            repair = next(case for case in scenarios if case["id"] == 4)
             harness = repair["harness"]
             injector = "python3 <skill-dir>/evals/inputs/inject-whitespace-gap.py <workspace>/repo"
             self.assertEqual(harness, {"after_implementation": injector, "runs": 1})
-            delegated = next(case for case in scenarios if case["id"] == 22)
+            delegated = next(case for case in scenarios if case["id"] == 17)
             self.assertEqual(delegated["files"], repair["files"])
             self.assertEqual(delegated["harness"], {"before_first_verifier": injector, "runs": 1})
             injected = subprocess.run(

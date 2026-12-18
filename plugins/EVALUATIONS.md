@@ -17,7 +17,7 @@ Treat `expected_output` as a summary.
   A scenario with `protocol` specifically requests a workflow and scores it in the normal list.
   Report those scenarios separately from comparisons where the agent can choose the workflow.
 
-For example, `implement` 7 can pass with an inline repair while 22 requires independent review.
+In `implement`, scenario 4 can pass with an inline repair, but scenario 17 requires independent review.
 In `simplify` 3, score the explanation for leaving code unchanged regardless of the number of reviewers.
 In `review-changes`, score whether the report identifies missing evidence even when mutation is unsafe.
 
