@@ -77,17 +77,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint, check format, and typecheck
         run: pnpm lint:ts
-      # Only output-styles has a coverage gate. Its tests read local files only, so they run
-      # here instead of in the slower macOS job, and typescript-test skips them.
+      # Only output-styles has a coverage gate. Its tests run here and in the worker reuse pass.
       - name: Check coverage
         run: pnpm coverage:ts
 
   typescript-test:
     needs: changes
     if: needs.changes.outputs.typescript == 'true'
-    # The insomniac tests compile a stub with cc and rely on launchd adopting orphaned
-    # processes, so they need macOS.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,9 +132,8 @@ jobs:
   python-test:
     needs: changes
     if: needs.changes.outputs.python == 'true'
-    # The tests use SIGALRM, SIGSTOP, and SIGKILL, so they need a POSIX runner. macOS matches
-    # the machine the suite is tuned on.
-    runs-on: macos-latest
+    # The process tests require POSIX signals, including SIGALRM, SIGSTOP, and SIGKILL.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       # See python-lint.
@@ -219,5 +215,33 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check job results
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+        if: always()
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+          import sys
+
+          jobs = json.loads(os.environ['JOBS'])
+          changes = jobs.get('changes', {}).get('outputs', {})
+          expected = {'changes': 'success', 'distribution-test': 'success'}
+          for group, names in {
+              'typescript': ['typescript-lint-and-coverage', 'typescript-test'],
+              'python': ['python-lint', 'python-test'],
+              'workflows': ['workflows-lint'],
+          }.items():
+              if changes.get(group) not in ('true', 'false'):
+                  sys.exit(f'Missing or invalid change filter: {group}')
+              for name in names:
+                  expected[name] = 'success' if changes[group] == 'true' else 'skipped'
+
+          failed = False
+          for name in jobs.keys() | expected.keys():
+              actual = jobs.get(name, {}).get('result', 'missing')
+              required = expected.get(name, 'success')
+              if actual != required:
+                  print(f'::error::{name}: expected {required}, got {actual}')
+                  failed = True
+          sys.exit(failed)

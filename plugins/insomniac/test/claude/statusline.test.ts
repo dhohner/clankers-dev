@@ -142,10 +142,18 @@ async function runProcessStatusLine(
   return { text: plain(raw), raw, status: Number(lines.at(-1)!.replace("exit ", "")) };
 }
 
-// Formatting cases run the real script with a fixed process table in the same shell.
-// Process ownership and ancestry are checked separately through runProcessStatusLine.
+// Use a fixed process table to test ancestry without relying on the host's orphan reaper.
+const processTables = {
+  none: "100 1 /session",
+  caffeinate: "100 1 /session\n101 100 /usr/bin/caffeinate",
+  nested: "100 99 /bin/sh\n99 1 /session\n101 99 /usr/bin/caffeinate",
+  detached: "100 1 /session\n101 1 /usr/bin/caffeinate",
+  unrelated: "100 1 /session\n102 1 /other\n101 102 /usr/bin/caffeinate",
+  decoy: "100 1 /session\n101 100 /bin/not-caffeinate",
+};
+
 async function runStatusLine(
-  state: "caffeinate" | "none",
+  state: keyof typeof processTables,
   payload = session(),
   { env = {} }: Pick<RunOptions, "env"> = {},
 ) {
@@ -155,14 +163,13 @@ async function runStatusLine(
       "-c",
       `
     ps() {
-      printf '%s 100 /bin/sh\\n100 1 /session\\n' "$$"
-      if [ "$TEST_SLEEP_STATE" = caffeinate ]; then printf '101 100 /usr/bin/caffeinate\\n'; fi
+      printf '%s 100 /bin/sh\\n%s\\n' "$$" "$TEST_PROCESS_TABLE"
     }
     . "$STATUSLINE"
   `,
     ],
     {
-      env: { PATH: process.env.PATH, STATUSLINE: SCRIPT, TEST_SLEEP_STATE: state, ...env },
+      env: { PATH: process.env.PATH, STATUSLINE: SCRIPT, TEST_PROCESS_TABLE: processTables[state], ...env },
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 3000,
     },
@@ -184,7 +191,18 @@ async function runStatusLine(
   return { text: plain(raw), raw, status };
 }
 
-describe("process ownership", () => {
+it.each([
+  ["caffeinate", "☕ awake"],
+  ["nested", "☕ awake"],
+  ["none", "💤 can sleep"],
+  ["detached", "💤 can sleep"],
+  ["unrelated", "💤 can sleep"],
+  ["decoy", "💤 can sleep"],
+] as const)("reports sleep state for the %s process tree", async (state, expected) => {
+  expect((await runStatusLine(state)).text).toBe(expected);
+});
+
+describe.skipIf(process.platform !== "darwin")("native process ownership", () => {
   beforeAll(() => {
     buildDir = mkdtempSync(join(tmpdir(), "insomniac-stub-"));
     stubBinary = join(buildDir, "caffeinate");

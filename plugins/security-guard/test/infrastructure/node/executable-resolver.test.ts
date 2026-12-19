@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   allSystemExecutables,
   inheritedShellStartupIsInert,
+  isSystemExecutableTarget,
   resolvesToSystemExecutable,
 } from "../../../src/infrastructure/node/executable-resolver.js";
 
@@ -31,6 +32,14 @@ describe("system executable resolution", () => {
     await expect(resolvesToSystemExecutable("rm", "/")).resolves.toBe(true);
     await expect(allSystemExecutables(["rm", "chmod", "diff"], "/")).resolves.toBe(true);
     await expect(allSystemExecutables([], "/")).resolves.toBe(true);
+  });
+
+  it.each([
+    ["/usr/lib/cargo/bin/coreutils/chmod", true],
+    ["/usr/lib/cargo/bin/coreutils/rmdir", false],
+    ["/usr/lib/cargo/bin/other/chmod", false],
+  ] as const)("checks Ubuntu's chmod link target %s", (target, expected) => {
+    expect(isSystemExecutableTarget("chmod", target)).toBe(expected);
   });
 
   it.each([

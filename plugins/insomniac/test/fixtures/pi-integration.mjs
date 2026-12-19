@@ -83,7 +83,12 @@ const host = await import(process.env.INSOMNIAC_TEST_PI ?? "@earendil-works/pi-c
 
 console.log(`Pi runtime: ${host.VERSION}`);
 
-const plugin = resolve(import.meta.dirname, "../../index.ts");
+const nativeLinux = process.platform === "linux" && process.env.INSOMNIAC_TEST_NATIVE === "true";
+
+const plugin = resolve(
+  import.meta.dirname,
+  process.platform === "darwin" || nativeLinux ? "../../index.ts" : "pi-darwin.ts",
+);
 
 const loaded = await host.discoverAndLoadExtensions([plugin], process.cwd(), process.env.PI_CODING_AGENT_DIR);
 
@@ -222,6 +227,33 @@ try {
   assert.match(render(), /~\$0\.123/u);
   process.env.TERM_PROGRAM = "Apple_Terminal";
   await runner.emit({ type: "agent_start" });
+
+  if (nativeLinux) await checkLinuxLifecycle();
+  else await checkMacLifecycle();
+} finally {
+  mock.timers.reset();
+
+  for (const child of children) child.kill();
+  footer?.dispose?.();
+}
+
+async function checkLinuxLifecycle() {
+  assert.match(render(), /can sleep/u);
+  elapsed = 30_000;
+  await runner.emit({ type: "agent_end", messages: [] });
+  await runner.emit({ type: "agent_settled", aborted: false });
+  // Allow the same delivery window as the macOS test before shutdown cancels pending requests.
+  await realDelay(500);
+  assert.match(render(), /can sleep/u);
+  assert.match(render(), /~\$0\.123/u);
+  await runner.emit({ type: "session_shutdown", reason: "exit" });
+  assert.deepEqual(errors, []);
+  assert.equal(children.length, 0);
+  assert.equal(desktopRequests.length, 0);
+  console.log("Pi Linux integration passed");
+}
+
+async function checkMacLifecycle() {
   assert.equal(children.length, 1);
   await once(children[0], "spawn");
 
@@ -374,9 +406,4 @@ try {
   console.log(
     "Pi lifecycle integration passed: session cost, startup, duplicate/retry, settlement, reload, shutdown, real child termination",
   );
-} finally {
-  mock.timers.reset();
-
-  for (const child of children) child.kill();
-  footer?.dispose?.();
 }
