@@ -40,6 +40,7 @@ const CJS_IMPORT = /^require\(/u
 type NodeTest = (
   node: ASTNode,
   sourceCode: SourceCode,
+  blockEnds: ReadonlySet<number>,
 ) => boolean
 
 interface NodeTestObject {
@@ -154,6 +155,7 @@ function isCJSRequire(node: ASTNode): boolean {
 function isBlockLikeStatement(
   node: ASTNode,
   sourceCode: SourceCode,
+  blockEnds: ReadonlySet<number>,
 ): boolean {
   // do-while with a block is a block-like statement.
   if (
@@ -172,16 +174,7 @@ function isBlockLikeStatement(
 
   // Checks the last token is a closing brace of blocks.
   const lastToken = sourceCode.getLastToken(node, isNotSemicolonToken)
-  const belongingNode
-    = lastToken && isClosingBraceToken(lastToken)
-      ? sourceCode.getNodeByRangeIndex(lastToken.range[0])
-      : null
-
-  return (
-    !!belongingNode
-    && (belongingNode.type === 'BlockStatement'
-      || belongingNode.type === 'SwitchStatement')
-  )
+  return !!lastToken && isClosingBraceToken(lastToken) && blockEnds.has(lastToken.range[1])
 }
 
 /**
@@ -575,14 +568,14 @@ const StatementTypes: Record<string, NodeTestObject> = {
           `singleline-${key}`,
           {
             ...value,
-            test: (node, sourceCode) => value.test(node, sourceCode) && isSingleLine(node),
+            test: (node, sourceCode, blockEnds) => value.test(node, sourceCode, blockEnds) && isSingleLine(node),
           },
         ],
         [
           `multiline-${key}`,
           {
             ...value,
-            test: (node, sourceCode) => value.test(node, sourceCode) && !isSingleLine(node),
+            test: (node, sourceCode, blockEnds) => value.test(node, sourceCode, blockEnds) && !isSingleLine(node),
           },
         ],
       ]),
@@ -749,7 +742,7 @@ return {
         const statementType = StatementTypes[type]
         if (statementType === undefined)
           throw new Error(`Padding rule invariant: unsupported statement type ${type}`)
-        return statementType.test(innerStatementNode, sourceCode)
+        return statementType.test(innerStatementNode, sourceCode, blockEnds)
       }
     }
 
@@ -842,6 +835,15 @@ return {
       scopeInfo!.prevNode = node
     }
 
+    // Oxlint 1.97 can throw in getNodeByRangeIndex on TypeScript declarations.
+    // Record closing braces during traversal, before pairs are checked at Program:exit.
+    const blockEnds = new Set<number>()
+
+    function enterBlock(node: ASTNode): void {
+      blockEnds.add(node.range[1])
+      enterScope()
+    }
+
     function verifyPendingPairs(): void {
       for (const { prevNode, nextNode } of pendingPairs) {
         const type = getPaddingType(prevNode, nextNode)
@@ -878,9 +880,9 @@ return {
         verifyPendingPairs()
         exitScope()
       },
-      'BlockStatement': enterScope,
+      'BlockStatement': enterBlock,
       'BlockStatement:exit': exitScope,
-      'SwitchStatement': enterScope,
+      'SwitchStatement': enterBlock,
       'SwitchStatement:exit': exitScope,
       'SwitchCase': verifyThenEnterScope,
       'SwitchCase:exit': exitScope,
