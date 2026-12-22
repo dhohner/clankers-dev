@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { TASK_FOLDER } from "../../hooks/progress/task-folder.ts";
 import { FILE_CASES, FRONTMATTER_CASES } from "../../tests/frontmatter-cases.ts";
 import { sourceMap, task } from "../../tests/support/task-files.ts";
-import taskProgress from "../extension.ts";
+import taskProgress from "../../index.ts";
 import { eventually } from "./support/eventually.ts";
 import { holdScanClock, startPi, textOf } from "./support/pi-session.ts";
 import { RUNNING_ALPHA, project } from "./support/task-folder.ts";

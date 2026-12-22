@@ -2,7 +2,7 @@ import { stripTerminalSequences, Text, TuiAltScreen } from "@earendil-works/pi-t
 import { expect, test } from "vitest";
 
 import { sourceMap, task } from "../../tests/support/task-files.ts";
-import taskProgress from "../extension.ts";
+import taskProgress from "../../index.ts";
 import { eventually } from "./support/eventually.ts";
 import { DOWN, ENTER, ESCAPE, startPi, textOf } from "./support/pi-session.ts";
 import type { Pi } from "./support/pi-session.ts";

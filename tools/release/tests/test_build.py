@@ -187,7 +187,7 @@ class RepositoryDistributionTests(unittest.TestCase):
             "plugins/task-executor/hooks/progress/build-progress.ts",
             "plugins/task-executor/hooks/pane/group-card.tsx",
             "plugins/task-executor/types/index.d.ts",
-            "plugins/task-executor/pi/extension.ts",
+            "plugins/task-executor/index.ts",
             "plugins/task-executor/pi/panel.ts",
             "plugins/refactor-tools/skills/review-changes/references/verification.md",
         ):

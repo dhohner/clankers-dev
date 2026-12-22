@@ -6,10 +6,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit --project pi",
     "test": "vitest run",
-    "lint": "oxlint --max-warnings=0 pi",
-    "lint:fix": "oxlint --fix pi",
-    "format": "oxfmt pi",
-    "format:check": "oxfmt --check pi",
+    "lint": "oxlint --max-warnings=0 index.ts pi",
+    "lint:fix": "oxlint --fix index.ts pi",
+    "format": "oxfmt index.ts pi",
+    "format:check": "oxfmt --check index.ts pi",
     "check": "pnpm run lint && pnpm run format:check && pnpm test && pnpm run typecheck"
   },
   "devDependencies": {
@@ -35,7 +35,7 @@
   },
   "pi": {
     "extensions": [
-      "./pi/extension.ts"
+      "./index.ts"
     ],
     "skills": [
       "./skills"

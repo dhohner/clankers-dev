@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import { sourceMap } from "../../tests/support/task-files.ts";
-import taskProgress, { installTaskProgress } from "../extension.ts";
+import taskProgress, { installTaskProgress } from "../../index.ts";
 import { readTaskFolder } from "../read-task-folder.ts";
 import { eventually } from "./support/eventually.ts";
 import { holdScanClock, startPi, textOf } from "./support/pi-session.ts";

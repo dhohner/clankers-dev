@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 import { sourceMap, task } from "../../tests/support/task-files.ts";
-import taskProgress from "../extension.ts";
+import taskProgress from "../../index.ts";
 import { eventually } from "./support/eventually.ts";
 import { startPi, textOf } from "./support/pi-session.ts";
 import { project } from "./support/task-folder.ts";

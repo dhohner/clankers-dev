@@ -24,6 +24,7 @@
   "plugins/task-executor/hooks/**/*.tsx",
   "plugins/task-executor/types/index.d.ts",
   "plugins/task-executor/package.json",
+  "plugins/task-executor/index.ts",
   "plugins/task-executor/pi/*.ts",
   "plugins/output-styles/package.json",
   "plugins/output-styles/index.ts",

@@ -5,7 +5,7 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { expect, test, vi } from "vitest";
 
 import { sourceMap, task } from "../../tests/support/task-files.ts";
-import taskProgress from "../extension.ts";
+import taskProgress from "../../index.ts";
 import { eventually } from "./support/eventually.ts";
 import {
   colorCallCount,
@@ -350,7 +350,7 @@ test("a group that you opened is still open after /reload, and a new session fol
     loadAgain: async () => {
       vi.resetModules();
 
-      return (await import("../extension.ts")).default;
+      return (await import("../../index.ts")).default;
     },
   });
 
